@@ -56,6 +56,16 @@ public class DocumentConfiguration : IEntityTypeConfiguration<Document>
             .HasColumnName("error")
             .HasMaxLength(2000);
 
+        builder.Property(d => d.QueuedAt)
+            .HasColumnName("queued_at");
+
+        builder.Property(d => d.ChunkCount)
+            .HasColumnName("chunk_count");
+
+        builder.HasIndex(d => new { d.Status, d.QueuedAt })
+            .HasFilter("status = 'Pending' AND queued_at IS NULL")
+            .HasDatabaseName("IX_documents_awaiting_queue");
+
         builder.Property(d => d.CreatedAt)
             .HasColumnName("created_at")
             .IsRequired();

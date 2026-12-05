@@ -107,7 +107,7 @@ test/
 
 ## Getting started
 
-**You need:** the [.NET 10 SDK](https://dotnet.microsoft.com/download), PostgreSQL running locally, and the EF Core tools:
+**You need:** the [.NET 10 SDK](https://dotnet.microsoft.com/download), PostgreSQL with the [pgvector](https://github.com/pgvector/pgvector) extension, and the EF Core tools. The easiest PostgreSQL is the one in Docker Compose: `docker compose up postgres` starts it on `localhost:5433`.
 
 ```sh
 dotnet tool install --global dotnet-ef --version 10.0.14
@@ -142,6 +142,18 @@ dotnet user-secrets set "S3:SecretAccessKey" "your-secret-key" --project src/Cor
 
 For local storage, start MinIO with `docker compose up minio minio-init` and also set `S3:ServiceUrl` to `http://localhost:9000`, using the MinIO keys from `.env`. For AWS, leave `S3:ServiceUrl` unset. You can also leave the keys unset and use the default AWS credentials instead.
 
+Confirmed uploads are queued for the Python ingestion worker over SQS. Locally, start ElasticMQ with `docker compose up elasticmq` and set:
+
+```sh
+dotnet user-secrets set "Sqs:ServiceUrl" "http://localhost:9324" --project src/Cortex.Api
+dotnet user-secrets set "Sqs:AccessKeyId" "local" --project src/Cortex.Api
+dotnet user-secrets set "Sqs:SecretAccessKey" "local" --project src/Cortex.Api
+dotnet user-secrets set "Sqs:JobsQueueUrl" "http://localhost:9324/000000000000/cortex-ingestion-jobs" --project src/Cortex.Api
+dotnet user-secrets set "Sqs:ResultsQueueUrl" "http://localhost:9324/000000000000/cortex-ingestion-results" --project src/Cortex.Api
+```
+
+For AWS SQS, use the real queue URLs and `Sqs:Region`, and leave `Sqs:ServiceUrl` unset. Without the queue URLs the API still runs, but documents stay `Pending`. The message format is in [INGESTION_CONTRACT.md](INGESTION_CONTRACT.md).
+
 </details>
 
 ### 2. Create the database
@@ -173,7 +185,7 @@ Export is off when `OTEL_EXPORTER_OTLP_ENDPOINT` is not set. To send telemetry s
 | Run the tests | `dotnet test Cortex.slnx` |
 | Run with Docker | `docker compose up --build` |
 
-For Docker, copy `.env.example` to `.env` and fill in the values first. Docker Compose starts the API and MinIO for document storage. You still need PostgreSQL running on your machine.
+For Docker, copy `.env.example` to `.env` and fill in the values first. Docker Compose starts the API, MinIO for document storage, ElasticMQ for the ingestion queues and PostgreSQL with pgvector. The API container still uses the connection string from `.env`, so point it at the compose database (`Host=postgres;Port=5432`) or at your own PostgreSQL with pgvector.
 
 ---
 

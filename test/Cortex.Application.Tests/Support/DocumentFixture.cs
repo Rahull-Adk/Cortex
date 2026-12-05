@@ -1,8 +1,10 @@
 using Cortex.Application.Authorization;
 using Cortex.Application.Common;
 using Cortex.Application.Documents;
+using Cortex.Application.Ingestion;
 using Cortex.Application.Interfaces;
 using Cortex.Domain.Entities;
+using Cortex.Domain.Enums;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -20,7 +22,11 @@ internal sealed class DocumentFixture
     public List<string> DeletedKeys { get; } = [];
     public IReadOnlyList<Document> StoredDocuments => _documents;
 
+    public Mock<IIngestionQueue> Queue { get; } = new();
+    public List<IngestionJob> QueuedJobs { get; } = [];
+
     public DocumentService Service { get; }
+    public IngestionService Ingestion { get; }
 
     public DocumentFixture()
     {
@@ -53,10 +59,58 @@ internal sealed class DocumentFixture
             .Returns(Task.CompletedTask);
 
         var authorizer = new OrganizationAuthorizer(Subs.Orgs.Memberships.Object, NullLogger<OrganizationAuthorizer>.Instance);
+        Documents.Setup(r => r.ListAwaitingQueueAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int take, CancellationToken _) => _documents
+                .Where(d => d.Status == DocumentStatus.Pending && d.QueuedAt == null)
+                .OrderBy(d => d.UpdatedAt)
+                .Take(take)
+                .ToList());
+        Documents.Setup(r => r.ListStuckAsync(It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((DateTime cutoff, int take, CancellationToken _) => _documents
+                .Where(d => (d.Status == DocumentStatus.Pending && d.QueuedAt != null && d.QueuedAt < cutoff)
+                    || (d.Status == DocumentStatus.Processing && d.UpdatedAt < cutoff))
+                .OrderBy(d => d.UpdatedAt)
+                .Take(take)
+                .ToList());
+
+        Queue.Setup(q => q.EnqueueAsync(It.IsAny<IngestionJob>(), It.IsAny<CancellationToken>()))
+            .Callback<IngestionJob, CancellationToken>((job, _) => QueuedJobs.Add(job))
+            .Returns(Task.CompletedTask);
+
+        Ingestion = new IngestionService(
+            Documents.Object, Queue.Object, Subs.Orgs.UnitOfWork.Object, Subs.Clock, NullLogger<IngestionService>.Instance);
+
         Service = new DocumentService(
             Documents.Object, Storage.Object, Subs.Orgs.UnitOfWork.Object, authorizer, Subs.EntitlementService,
             NullLogger<DocumentService>.Instance);
     }
+
+    public Document HasDocument(DocumentStatus status, Guid? organizationId = null)
+    {
+        var document = Document.Create(organizationId ?? Guid.NewGuid(), Guid.NewGuid(), "menu.pdf", "application/pdf", 2048);
+        if (status != DocumentStatus.AwaitingUpload)
+            document.MarkUploaded(2048);
+
+        switch (status)
+        {
+            case DocumentStatus.Processing:
+                document.MarkProcessing();
+                break;
+            case DocumentStatus.Ready:
+                document.MarkReady(5);
+                break;
+            case DocumentStatus.Failed:
+                document.MarkAsFailed("Could not read the file.");
+                break;
+        }
+
+        _documents.Add(document);
+        return document;
+    }
+
+    public void QueueFails() =>
+        Queue.Setup(q => q.EnqueueAsync(It.IsAny<IngestionJob>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("queue unreachable"));
 
     public void ClientUploads(Guid documentId, long sizeBytes, string contentType = "application/pdf")
     {

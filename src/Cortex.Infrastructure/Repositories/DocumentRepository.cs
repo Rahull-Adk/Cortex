@@ -1,5 +1,6 @@
 using Cortex.Application.Interfaces;
 using Cortex.Domain.Entities;
+using Cortex.Domain.Enums;
 using Cortex.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,6 +20,21 @@ public class DocumentRepository : IDocumentRepository
             .AsNoTracking()
             .Where(d => d.OrganizationId == organizationId)
             .OrderByDescending(d => d.CreatedAt)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Document>> ListAwaitingQueueAsync(int take, CancellationToken ct = default) =>
+        await _db.Documents
+            .Where(d => d.Status == DocumentStatus.Pending && d.QueuedAt == null)
+            .OrderBy(d => d.UpdatedAt)
+            .Take(take)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Document>> ListStuckAsync(DateTime cutoff, int take, CancellationToken ct = default) =>
+        await _db.Documents
+            .Where(d => (d.Status == DocumentStatus.Pending && d.QueuedAt != null && d.QueuedAt < cutoff)
+                || (d.Status == DocumentStatus.Processing && d.UpdatedAt < cutoff))
+            .OrderBy(d => d.UpdatedAt)
+            .Take(take)
             .ToListAsync(ct);
 
     public void Add(Document document) => _db.Documents.Add(document);

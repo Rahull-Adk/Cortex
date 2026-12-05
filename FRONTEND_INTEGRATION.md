@@ -156,11 +156,11 @@ Allowed types: `application/pdf`, `application/vnd.openxmlformats-officedocument
 Other endpoints:
 
 - `GET /api/organizations/{organizationId}/documents`: all documents, newest first.
-- `GET /api/organizations/{organizationId}/documents/{documentId}`: one document. Poll it to follow `status`.
+- `GET /api/organizations/{organizationId}/documents/{documentId}`: one document. After `complete`, poll it every few seconds until `status` is `Ready` or `Failed`.
 - `GET /api/organizations/{organizationId}/documents/{documentId}/download`: returns `{"url":"...","expiresAt":"..."}`, a link to the original file that works for 5 minutes.
 - `DELETE /api/organizations/{organizationId}/documents/{documentId}`: deletes the document and its file, including an upload in progress.
 
-`status` is one of `AwaitingUpload`, `Pending`, `Processing`, `Ready`, `Failed`. When it is `Failed`, `error` says why.
+`status` is one of `AwaitingUpload`, `Pending`, `Processing`, `Ready`, `Failed`. After `complete`, the backend queues the file for ingestion: it moves to `Processing` when the worker starts and to `Ready` when the assistant can use it, with `chunkCount` set to the number of pieces it was split into. When it is `Failed`, `error` holds a short message you can show the user, such as "The PDF is password protected." Processing can take a minute or more for large files.
 
 | | Owner | Admin | Member |
 |---|---|---|---|

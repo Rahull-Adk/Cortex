@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Cortex.Application.Documents;
 
-// Every document row holds one storage reservation, released only when the row is removed.
+
 public class DocumentService
 {
     private readonly IDocumentRepository _documents;
@@ -220,5 +220,5 @@ public class DocumentService
     }
 
     private static DocumentDto ToDto(Document d) =>
-        new(d.Id, d.FileName, d.ContentType, d.SizeBytes, d.Status, d.Error, d.UploadedByUserId, d.CreatedAt, d.UpdatedAt);
+        new(d.Id, d.FileName, d.ContentType, d.SizeBytes, d.Status, d.Error, d.ChunkCount, d.UploadedByUserId, d.CreatedAt, d.UpdatedAt);
 }

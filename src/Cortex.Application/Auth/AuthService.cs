@@ -78,7 +78,6 @@ public class AuthService
         return MapToDto(user);
     }
 
-    // The emailed invitation link proves ownership of the address, so no verification email is needed.
     public async Task<Result<AuthTokensDto>> RegisterInvitedAsync(RegisterInvitedRequest request, CancellationToken ct = default)
     {
         var invitation = await _invitations.FindByTokenHashAsync(SecureToken.Hash(request.Token.Trim()), ct);
