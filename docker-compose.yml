@@ -27,6 +27,12 @@ services:
       S3__PublicServiceUrl: ${S3__PublicServiceUrl-http://localhost:9000}
       S3__AccessKeyId: ${S3__AccessKeyId:?Set S3__AccessKeyId in .env}
       S3__SecretAccessKey: ${S3__SecretAccessKey:?Set S3__SecretAccessKey in .env}
+      Sqs__Region: ${Sqs__Region:-us-east-1}
+      Sqs__ServiceUrl: ${Sqs__ServiceUrl-http://elasticmq:9324}
+      Sqs__AccessKeyId: ${Sqs__AccessKeyId:-local}
+      Sqs__SecretAccessKey: ${Sqs__SecretAccessKey:-local}
+      Sqs__JobsQueueUrl: ${Sqs__JobsQueueUrl:-http://elasticmq:9324/000000000000/cortex-ingestion-jobs}
+      Sqs__ResultsQueueUrl: ${Sqs__ResultsQueueUrl:-http://elasticmq:9324/000000000000/cortex-ingestion-results}
       OTEL_SERVICE_NAME: cortex-api
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://aspire-dashboard:18889}
     ports:
@@ -34,6 +40,8 @@ services:
     depends_on:
       - aspire-dashboard
       - minio
+      - elasticmq
+      - postgres
 
   aspire-dashboard:
     image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6
@@ -67,5 +75,25 @@ services:
       /bin/sh -c "until mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" > /dev/null; do sleep 1; done;
       mc mb --ignore-existing \"local/$$BUCKET\""
 
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cortex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cortex}
+      POSTGRES_DB: ${POSTGRES_DB:-cortex}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  elasticmq:
+    image: softwaremill/elasticmq-native:latest
+    ports:
+      - "9324:9324"
+      - "9325:9325"
+    volumes:
+      - ./docker/elasticmq.conf:/opt/elasticmq.conf:ro
+
 volumes:
   minio-data:
+  postgres-data:

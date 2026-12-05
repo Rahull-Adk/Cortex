@@ -58,6 +58,10 @@ namespace Cortex.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int?>("ChunkCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("chunk_count");
+
                     b.Property<string>("ContentType")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -82,6 +86,10 @@ namespace Cortex.Infrastructure.Migrations
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
+
+                    b.Property<DateTime?>("QueuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("queued_at");
 
                     b.Property<string>("S3Key")
                         .IsRequired()
@@ -123,6 +131,10 @@ namespace Cortex.Infrastructure.Migrations
                     b.HasIndex("OrganizationId", "CreatedAt");
 
                     b.HasIndex("Status", "CreatedAt");
+
+                    b.HasIndex("Status", "QueuedAt")
+                        .HasDatabaseName("IX_documents_awaiting_queue")
+                        .HasFilter("status = 'Pending' AND queued_at IS NULL");
 
                     b.ToTable("documents", (string)null);
                 });

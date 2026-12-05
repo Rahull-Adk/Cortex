@@ -30,7 +30,6 @@ public class EntitlementService
         return access.IsFailure ? access.Error : Result.Success();
     }
 
-    // Counts the document against the plan. Call ReleaseUploadAsync if the upload fails or the document is deleted.
     public async Task<Result> TryReserveUploadAsync(Guid organizationId, long bytes, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);

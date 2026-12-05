@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Cortex.Application.Organizations;
 
-// Identifiers only: never log emails or invitation tokens.
 internal static partial class OrganizationLog
 {
     [LoggerMessage(EventId = 2001, Level = LogLevel.Information, Message = "Access denied: user {UserId} is not a member of business {OrganizationId} ({Permission}).")]

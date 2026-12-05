@@ -15,6 +15,8 @@ public class Document
     public string S3Key { get; private set; } = default!;
     public DocumentStatus Status { get; private set; }
     public string? Error { get; private set; }
+    public DateTime? QueuedAt { get; private set; }
+    public int? ChunkCount { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
@@ -62,6 +64,16 @@ public class Document
         Transition(DocumentStatus.Pending);
     }
 
+    public void MarkQueued(DateTime utcNow)
+    {
+        EnsureStatus(DocumentStatus.Pending);
+        if (QueuedAt.HasValue)
+            return;
+
+        QueuedAt = utcNow;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
     public void MarkProcessing()
     {
         if (Status == DocumentStatus.Processing)
@@ -71,13 +83,15 @@ public class Document
         Transition(DocumentStatus.Processing);
     }
 
-    public void MarkReady()
+    public void MarkReady(int chunkCount)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(chunkCount);
         if (Status == DocumentStatus.Ready)
             return;
 
         EnsureStatus(DocumentStatus.Pending, DocumentStatus.Processing);
         Error = null;
+        ChunkCount = chunkCount;
         Transition(DocumentStatus.Ready);
     }
 

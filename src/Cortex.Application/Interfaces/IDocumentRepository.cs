@@ -9,6 +9,10 @@ public interface IDocumentRepository
     // Newest first.
     Task<IReadOnlyList<Document>> ListByOrganizationAsync(Guid organizationId, CancellationToken ct = default);
 
+    Task<IReadOnlyList<Document>> ListAwaitingQueueAsync(int take, CancellationToken ct = default);
+
+    Task<IReadOnlyList<Document>> ListStuckAsync(DateTime cutoff, int take, CancellationToken ct = default);
+
     void Add(Document document);
     void Remove(Document document);
 }

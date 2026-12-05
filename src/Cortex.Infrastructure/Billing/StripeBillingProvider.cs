@@ -29,7 +29,6 @@ public class StripeBillingProvider : IBillingProvider
         _frontendBaseUrl = (frontend.Value.BaseUrl ?? string.Empty).TrimEnd('/');
         _logger = logger;
 
-        // Lazy so the API still starts in environments without Stripe configured.
         _client = new Lazy<StripeClient>(() => new StripeClient(Required(_settings.SecretKey, "Stripe:SecretKey")));
     }
 

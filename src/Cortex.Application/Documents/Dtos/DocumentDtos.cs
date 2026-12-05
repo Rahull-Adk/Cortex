@@ -11,6 +11,7 @@ public sealed record DocumentDto(
     long SizeBytes,
     DocumentStatus Status,
     string? Error,
+    int? ChunkCount,
     Guid UploadedByUserId,
     DateTime CreatedAt,
     DateTime UpdatedAt);

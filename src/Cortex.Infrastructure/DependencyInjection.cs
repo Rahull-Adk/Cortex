@@ -3,6 +3,8 @@ using Cortex.Infrastructure.Auth;
 using Cortex.Infrastructure.Auth.Settings;
 using Cortex.Infrastructure.Billing;
 using Cortex.Infrastructure.Billing.Settings;
+using Cortex.Infrastructure.Messaging;
+using Cortex.Infrastructure.Messaging.Settings;
 using Cortex.Infrastructure.Persistence;
 using Cortex.Infrastructure.Repositories;
 using Cortex.Infrastructure.Storage;
@@ -27,6 +29,7 @@ public static class DependencyInjection
         services.Configure<FrontendSettings>(configuration.GetSection("Frontend"));
         services.Configure<StripeSettings>(configuration.GetSection("Stripe"));
         services.Configure<S3Settings>(configuration.GetSection("S3"));
+        services.Configure<SqsSettings>(configuration.GetSection("Sqs"));
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
@@ -46,6 +49,10 @@ public static class DependencyInjection
         services.AddScoped<IEmailService, BrevoEmailService>();
         services.AddSingleton<IBillingProvider, StripeBillingProvider>();
         services.AddSingleton<IFileStorage, S3FileStorage>();
+        services.AddSingleton<SqsClientFactory>();
+        services.AddSingleton<IIngestionQueue, SqsIngestionQueue>();
+        services.AddHostedService<IngestionDispatcher>();
+        services.AddHostedService<IngestionResultsConsumer>();
 
         services.AddHttpClient("Brevo", (sp, client) =>
         {
