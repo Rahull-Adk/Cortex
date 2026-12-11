@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.Configure<S3Settings>(configuration.GetSection("S3"));
         services.Configure<SqsSettings>(configuration.GetSection("Sqs"));
 
+        services.AddScoped<IWidgetRepository, WidgetRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IEmailVerificationTokenRepository, EmailVerificationTokenRepository>();
