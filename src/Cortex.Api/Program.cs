@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using System.Text;
 using System.Text.Json.Serialization;
 using Cortex.Api;
@@ -64,9 +65,23 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("WidgetPublic", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+});
 
 builder.Services.AddCors(options =>
 {
+    options.AddPolicy("WidgetPublic", policy => policy.AllowAnyOrigin().WithMethods("GET"));
     options.AddPolicy("FrontendPolicy", policy =>
     {
         policy.WithOrigins(builder.Configuration["Frontend:BaseUrl"]!.TrimEnd('/'))
@@ -91,6 +106,7 @@ app.UseHttpsRedirection();
 app.UseCors("FrontendPolicy");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();

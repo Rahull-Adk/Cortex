@@ -15,6 +15,7 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<Cortex.Application.Widgets.WidgetService>();
         services.AddScoped<AuthService>();
         services.AddScoped<OrganizationAuthorizer>();
         services.AddScoped<OrganizationService>();

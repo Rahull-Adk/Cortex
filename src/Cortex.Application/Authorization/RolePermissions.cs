@@ -15,6 +15,7 @@ public static class RolePermissions
     private static readonly FrozenSet<Permission> Admin =
     [
         .. Member,
+        Permission.WidgetsManage,
         Permission.OrganizationUpdate,
         Permission.MembersManage,
         Permission.BillingView,

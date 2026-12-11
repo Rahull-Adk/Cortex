@@ -2,6 +2,7 @@ namespace Cortex.Application.Authorization;
 
 public enum Permission
 {
+    WidgetsManage,
     OrganizationView,
     OrganizationUpdate,
     OrganizationDelete,
