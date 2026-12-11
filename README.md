@@ -61,18 +61,40 @@ flowchart LR
 
 ## Status
 
-We're still early. Accounts and organizations work today, and the AI parts come next.
+The backend supports accounts, organizations, billing, document uploads, ingestion queues, and widget configuration. The visitor chat experience and AI answer generation are still planned.
 
 | Feature | Status |
 | --- | :---: |
 | Registration, email verification, login, Google sign-in | ✅ Done |
 | JWT access tokens with rotating refresh tokens | ✅ Done |
 | Organizations, members and role-based permissions | ✅ Done |
-| Knowledge upload and contextual chunking | 🚧 Planned |
-| RAG chat and embeddable widget | 🚧 Planned |
-| Assistant customization | 🚧 Planned |
+| Document upload and ingestion queue integration | ✅ Backend implemented; Python worker runs separately |
+| Contextual chunking and embeddings | Separate Python ingestion worker |
+| Widget entity, management API, and public configuration | ✅ Done |
+| Widget JavaScript loader and iframe UI | 🚧 Frontend work pending |
+| Visitor chat sessions and RAG answers | 🚧 Planned |
+| Widget appearance and allowed website origins | ✅ Done |
+| Assistant tone and behavior customization | 🚧 Planned |
 | Commerce integrations (product lookup, add to cart) | 🚧 Planned |
-| Subscriptions and billing | 🚧 Planned |
+| Per-organization subscriptions and Stripe billing | ✅ Backend implemented |
+
+## Widget backend
+
+Each organization can configure one website widget. Owners and Admins can create and update it, enable or disable it, and rotate its public ID. Settings include the display name, greeting, primary color, launcher position, and allowed website origins.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | /api/organizations/{organizationId}/widget | Create the organization's widget |
+| GET | /api/organizations/{organizationId}/widget | Read its management settings |
+| PUT | /api/organizations/{organizationId}/widget | Update settings or enable/disable |
+| POST | /api/organizations/{organizationId}/widget/rotate-public-id | Replace the public ID and invalidate the old one |
+| GET | /api/public/widgets/{publicId}/config | Read public appearance settings from an allowed website origin |
+
+Management endpoints require a signed-in Owner or Admin. The public configuration endpoint checks the browser's Origin against exact configured origins, rejects disabled widgets and inactive organizations, and limits requests to 60 per minute per remote IP per API process. HTTPS origins are required, except for HTTP loopback development sites. Origin checks control embedding; they are not visitor authentication.
+
+The frontend dashboard uses the public ID in a shared embed snippet. The loader running on the business website fetches configuration before opening the Cortex iframe, because requests inside that iframe carry Cortex's origin. The JavaScript loader, iframe UI, anonymous chat sessions, and message generation are separate work; this backend currently provides widget configuration only.
+
+The AddWidgets migration creates the widget table and enforces one widget per organization. Apply it using the database migration command below. Request examples, response fields, origin rules, and frontend integration details are in [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md#website-widget-configuration).
 
 ## Tech stack
 
@@ -82,7 +104,7 @@ We're still early. Accounts and organizations work today, and the AI parts come 
 | Frontend | Next.js, NextAuth, TypeScript, Tailwind CSS |
 | Database | PostgreSQL, pgvector* |
 | Caching | Redis* |
-| Storage | AWS S3* |
+| Storage | AWS S3; MinIO for local development |
 | AI | LLMs, embedding models, RAG with contextual chunking* |
 | Observability | OpenTelemetry (traces, metrics, logs over OTLP), .NET Aspire Dashboard |
 | DevOps | Docker, GitHub Actions |
