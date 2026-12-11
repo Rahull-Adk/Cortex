@@ -172,3 +172,44 @@ Locally, Docker Compose runs MinIO with uploads at `http://localhost:9000` and i
 ### Local Stripe setup
 
 Set `Stripe__SecretKey`, `Stripe__WebhookSecret`, `Stripe__Prices__starter` and `Stripe__Prices__growth` (see `.env.example`). Create two monthly THB prices in Stripe test mode and enable plan switching in the customer portal settings. Forward webhooks with `stripe listen --forward-to localhost:5203/api/webhooks/stripe` and use the signing secret it prints. The endpoint needs `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
+
+## Website widget configuration
+
+Each organization has at most one widget. Owner and Admin can manage it; Members cannot.
+Configuration is free to manage. Public configuration contains appearance only; it does not grant paid chat access.
+
+- POST /api/organizations/{organizationId}/widget: create (201); returns 409 if one already exists.
+- GET /api/organizations/{organizationId}/widget: read configuration (404 if absent).
+- PUT /api/organizations/{organizationId}/widget: replace settings, including enable/disable.
+- POST /api/organizations/{organizationId}/widget/rotate-public-id: immediately invalidate the old public ID. Update the installed snippet afterward.
+
+POST and PUT accept name (1-100 characters), greeting (1-1000 characters), primaryColor (#RRGGBB),
+position (left or right), allowedOrigins (array), and isEnabled (defaults to true).
+For example: {"name":"Store assistant","greeting":"Hello!","primaryColor":"#3157d5","position":"right","allowedOrigins":["https://example.com"],"isEnabled":true}
+
+Use exact origins (scheme, hostname, optional port), with no paths, query strings, credentials, fragments, or wildcards.
+HTTPS is required except for HTTP loopback development origins, such as http://localhost:3000.
+List each subdomain explicitly. Between 1 and 20 origins are required.
+Responses include id, publicId, appearance fields, allowedOrigins, isEnabled, createdAt and updatedAt.
+
+The dashboard inserts publicId into the shared loader snippet. Hosting the JavaScript loader and iframe UI is separate frontend work; this API does not serve widget.js.
+
+The loader executing on the business website calls GET /api/public/widgets/{publicId}/config using fetch with credentials: "omit".
+The browser supplies Origin automatically. Do not try to set it in JavaScript.
+The endpoint returns publicId, name, greeting, primaryColor and position, with no organization IDs,
+billing data or allowed-origin list. Missing/disallowed origins return 403. Unknown IDs, disabled widgets
+and inactive organizations return 404. Responses are not cacheable. Requests are limited to 60 per minute
+per remote IP per API process (429 on exhaustion); deployment behind a proxy requires trusted proxy configuration.
+
+Public CORS allows credential-free GET requests, while the service checks each widget's allowed origins.
+This is embed control, not authentication: non-browser callers can spoof Origin.
+Fetch configuration in the loader on the customer page, before opening the Cortex iframe.
+An iframe request carries the Cortex iframe origin, not the customer's origin. Pass appearance to the iframe
+through postMessage with explicit target origins and validate both event.origin and event.source.
+
+Anonymous sessions, chat messages, signed visitor identity, model calls, and answer quota enforcement are
+not implemented by these configuration endpoints. They need a separate session protocol; do not use a
+public widget ID or a client-supplied parent-origin string as authorization for sensitive operations.
+
+Apply the AddWidgets migration through the usual deployment migration step. It has been generated but
+is not automatically applied by the API.

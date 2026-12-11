@@ -21,6 +21,7 @@ public class RolePermissionsTests
         { Permission.BillingManage, true, false, false },
         { Permission.DocumentsView, true, true, true },
         { Permission.DocumentsManage, true, true, false },
+        { Permission.WidgetsManage, true, true, false },
     };
 
     [Theory]
