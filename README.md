@@ -61,7 +61,7 @@ flowchart LR
 
 ## Status
 
-The backend supports accounts, organizations, billing, document uploads, ingestion queues, and widget configuration. The visitor chat experience and AI answer generation are still planned.
+The backend supports accounts, organizations, billing, document uploads, ingestion queues, and widget configuration. The API serves an embeddable chat widget and forwards paid visitor questions to the separate Python retrieval service.
 
 | Feature | Status |
 | --- | :---: |
@@ -71,8 +71,8 @@ The backend supports accounts, organizations, billing, document uploads, ingesti
 | Document upload and ingestion queue integration | ✅ Backend implemented; Python worker runs separately |
 | Contextual chunking and embeddings | Separate Python ingestion worker |
 | Widget entity, management API, and public configuration | ✅ Done |
-| Widget JavaScript loader and iframe UI | 🚧 Frontend work pending |
-| Visitor chat sessions and RAG answers | 🚧 Planned |
+| Backend-hosted JavaScript loader and chat UI | Implemented |
+| Visitor sessions and document answers | Implemented through the Python retrieval service |
 | Widget appearance and allowed website origins | ✅ Done |
 | Assistant tone and behavior customization | 🚧 Planned |
 | Commerce integrations (product lookup, add to cart) | 🚧 Planned |
@@ -92,7 +92,7 @@ Each organization can configure one website widget. Owners and Admins can create
 
 Management endpoints require a signed-in Owner or Admin. The public configuration endpoint checks the browser's Origin against exact configured origins, rejects disabled widgets and inactive organizations, and limits requests to 60 per minute per remote IP per API process. HTTPS origins are required, except for HTTP loopback development sites. Origin checks control embedding; they are not visitor authentication.
 
-The frontend dashboard uses the public ID in a shared embed snippet. The loader running on the business website fetches configuration before opening the Cortex iframe, because requests inside that iframe carry Cortex's origin. The JavaScript loader, iframe UI, anonymous chat sessions, and message generation are separate work; this backend currently provides widget configuration only.
+Owners and admins can call GET /api/organizations/{organizationId}/widget/embed for the install snippet. The backend serves widget.js, which opens a visitor session from an allowed website and renders the chat in a shadow root. Set Widget__PublicBaseUrl to the externally reachable API base URL and Widget__AiBaseUrl to the Python service address.
 
 The AddWidgets migration creates the widget table and enforces one widget per organization. Apply it using the database migration command below. Request examples, response fields, origin rules, and frontend integration details are in [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md#website-widget-configuration).
 

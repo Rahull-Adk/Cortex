@@ -81,7 +81,7 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("WidgetPublic", policy => policy.AllowAnyOrigin().WithMethods("GET"));
+    options.AddPolicy("WidgetPublic", policy => policy.AllowAnyOrigin().WithMethods("GET", "POST").WithHeaders("Content-Type"));
     options.AddPolicy("FrontendPolicy", policy =>
     {
         policy.WithOrigins(builder.Configuration["Frontend:BaseUrl"]!.TrimEnd('/'))
@@ -103,6 +103,7 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("ApiDocs
 }
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();
 app.UseCors("FrontendPolicy");
 app.UseAuthentication();
 app.UseAuthorization();

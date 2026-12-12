@@ -61,13 +61,21 @@ public sealed class WidgetService(IWidgetRepository widgets, IUnitOfWork unitOfW
     public async Task<Result<PublicWidgetConfig>> GetPublicConfigAsync(string publicId, string? origin,
         CancellationToken ct = default)
     {
+        var result = await ResolvePublicAsync(publicId, origin, ct);
+        if (result.IsFailure) return result.Error;
+        var widget = result.Value;
+        return new PublicWidgetConfig(widget.PublicId, widget.Name, widget.Greeting, widget.PrimaryColor, widget.Position);
+    }
+
+    internal async Task<Result<Widget>> ResolvePublicAsync(string publicId, string? origin, CancellationToken ct)
+    {
         if (publicId.Length > 54) return NotFound;
         var widget = await widgets.FindActiveByPublicIdAsync(publicId, ct);
         if (widget is null) return NotFound;
         if (!WidgetOrigin.IsValid(origin) ||
             !widget.AllowedOrigins.Contains(WidgetOrigin.Normalize(origin!), StringComparer.OrdinalIgnoreCase))
             return Error.Forbidden("This website origin is not allowed to embed the widget.");
-        return new PublicWidgetConfig(widget.PublicId, widget.Name, widget.Greeting, widget.PrimaryColor, widget.Position);
+        return widget;
     }
 
     private static WidgetDto Map(Widget widget) => new(widget.Id, widget.PublicId, widget.Name,

@@ -31,6 +31,11 @@ public static class DependencyInjection
         services.Configure<S3Settings>(configuration.GetSection("S3"));
         services.Configure<SqsSettings>(configuration.GetSection("Sqs"));
 
+        services.AddHttpClient<IWidgetAnswerProvider, Widgets.WidgetAnswerProvider>(client =>
+        {
+            client.BaseAddress = new Uri((configuration["Widget:AiBaseUrl"] ?? "http://localhost:8000").TrimEnd('/') + "/");
+            client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+        });
         services.AddScoped<IWidgetRepository, WidgetRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();

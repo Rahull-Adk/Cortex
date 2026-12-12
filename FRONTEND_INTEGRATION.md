@@ -192,24 +192,12 @@ HTTPS is required except for HTTP loopback development origins, such as http://l
 List each subdomain explicitly. Between 1 and 20 origins are required.
 Responses include id, publicId, appearance fields, allowedOrigins, isEnabled, createdAt and updatedAt.
 
-The dashboard inserts publicId into the shared loader snippet. Hosting the JavaScript loader and iframe UI is separate frontend work; this API does not serve widget.js.
+## Installing the saved widget
 
-The loader executing on the business website calls GET /api/public/widgets/{publicId}/config using fetch with credentials: "omit".
-The browser supplies Origin automatically. Do not try to set it in JavaScript.
-The endpoint returns publicId, name, greeting, primaryColor and position, with no organization IDs,
-billing data or allowed-origin list. Missing/disallowed origins return 403. Unknown IDs, disabled widgets
-and inactive organizations return 404. Responses are not cacheable. Requests are limited to 60 per minute
-per remote IP per API process (429 on exhaustion); deployment behind a proxy requires trusted proxy configuration.
+Call `GET /api/organizations/{organizationId}/widget/embed` using the owner's or admin's session. The JSON response includes `publicId`, `scriptUrl` and `snippet`. Display the returned snippet for copying into the business website. Configure its exact origin on the widget beforehand. After rotating the public ID, replace the installed snippet.
 
-Public CORS allows credential-free GET requests, while the service checks each widget's allowed origins.
-This is embed control, not authentication: non-browser callers can spoof Origin.
-Fetch configuration in the loader on the customer page, before opening the Cortex iframe.
-An iframe request carries the Cortex iframe origin, not the customer's origin. Pass appearance to the iframe
-through postMessage with explicit target origins and validate both event.origin and event.source.
+Set `Widget__PublicBaseUrl` to the externally accessible HTTPS API address (HTTP loopback for development). Set `Widget__AiBaseUrl` to the Python retrieval service base address accessible from the API process. On a multi-instance deployment share the ASP.NET Data Protection key ring for visitor sessions.
 
-Anonymous sessions, chat messages, signed visitor identity, model calls, and answer quota enforcement are
-not implemented by these configuration endpoints. They need a separate session protocol; do not use a
-public widget ID or a client-supplied parent-origin string as authorization for sensitive operations.
+The script loads the saved appearance via credential-free POST to `/api/public/widgets/{publicId}/session` and mounts a launcher in a shadow root. If the website enforces Content Security Policy, its script and connection policies must permit the API address and its style policy must permit the loader's styles. Visitors submit individual questions to `/api/public/widgets/{publicId}/messages`. Each request carries a short-lived session bound to the widget and origin. Public widget content is available to anonymous visitors. Origin checks control browser embedding. The API resolves the organization from the widget, checks paid access and answer quota, and returns the completed Python service answer. Configure and run ingestion and retrieval against the same organization data.
 
-Apply the AddWidgets migration through the usual deployment migration step. It has been generated but
-is not automatically applied by the API.
+Apply the AddWidgets migration through the usual deployment migration step.
