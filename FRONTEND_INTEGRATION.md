@@ -172,3 +172,32 @@ Locally, Docker Compose runs MinIO with uploads at `http://localhost:9000` and i
 ### Local Stripe setup
 
 Set `Stripe__SecretKey`, `Stripe__WebhookSecret`, `Stripe__Prices__starter` and `Stripe__Prices__growth` (see `.env.example`). Create two monthly THB prices in Stripe test mode and enable plan switching in the customer portal settings. Forward webhooks with `stripe listen --forward-to localhost:5203/api/webhooks/stripe` and use the signing secret it prints. The endpoint needs `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
+
+## Website widget configuration
+
+Each organization has at most one widget. Owner and Admin can manage it; Members cannot.
+Configuration is free to manage. Public configuration contains appearance only; it does not grant paid chat access.
+
+- POST /api/organizations/{organizationId}/widget: create (201); returns 409 if one already exists.
+- GET /api/organizations/{organizationId}/widget: read configuration (404 if absent).
+- PUT /api/organizations/{organizationId}/widget: replace settings, including enable/disable.
+- POST /api/organizations/{organizationId}/widget/rotate-public-id: immediately invalidate the old public ID. Update the installed snippet afterward.
+
+POST and PUT accept name (1-100 characters), greeting (1-1000 characters), primaryColor (#RRGGBB),
+position (left or right), allowedOrigins (array), and isEnabled (defaults to true).
+For example: {"name":"Store assistant","greeting":"Hello!","primaryColor":"#3157d5","position":"right","allowedOrigins":["https://example.com"],"isEnabled":true}
+
+Use exact origins (scheme, hostname, optional port), with no paths, query strings, credentials, fragments, or wildcards.
+HTTPS is required except for HTTP loopback development origins, such as http://localhost:3000.
+List each subdomain explicitly. Between 1 and 20 origins are required.
+Responses include id, publicId, appearance fields, allowedOrigins, isEnabled, createdAt and updatedAt.
+
+## Installing the saved widget
+
+Call `GET /api/organizations/{organizationId}/widget/embed` using the owner's or admin's session. The JSON response includes `publicId`, `scriptUrl` and `snippet`. Display the returned snippet for copying into the business website. Configure its exact origin on the widget beforehand. After rotating the public ID, replace the installed snippet.
+
+Set `Widget__PublicBaseUrl` to the externally accessible HTTPS API address (HTTP loopback for development). Set `Widget__AiBaseUrl` to the Python retrieval service base address accessible from the API process. On a multi-instance deployment share the ASP.NET Data Protection key ring for visitor sessions.
+
+The script loads the saved appearance via credential-free POST to `/api/public/widgets/{publicId}/session` and mounts a launcher in a shadow root. If the website enforces Content Security Policy, its script and connection policies must permit the API address and its style policy must permit the loader's styles. Visitors submit individual questions to `/api/public/widgets/{publicId}/messages`. Each request carries a short-lived session bound to the widget and origin. Public widget content is available to anonymous visitors. Origin checks control browser embedding. The API resolves the organization from the widget, checks paid access and answer quota, and returns the completed Python service answer. Configure and run ingestion and retrieval against the same organization data.
+
+Apply the AddWidgets migration through the usual deployment migration step.

@@ -1,3 +1,4 @@
 {
-  "dotnet.defaultSolution": "Cortex.slnx"
+  "dotnet.defaultSolution": "Cortex.slnx",
+  "postman.settings.dotenv-detection-notification-visibility": false
 }

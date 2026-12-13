@@ -7,6 +7,7 @@ public class CortexDbContext : DbContext
 {
     public CortexDbContext(DbContextOptions<CortexDbContext> options) : base(options) { }
 
+    public DbSet<Widget> Widgets => Set<Widget>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
     public DbSet<Organization> Organizations => Set<Organization>();
