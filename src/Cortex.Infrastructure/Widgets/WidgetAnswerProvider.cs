@@ -13,18 +13,11 @@ internal sealed class WidgetAnswerProvider(HttpClient client) : IWidgetAnswerPro
         using var response = await client.PostAsJsonAsync("policy/stream", new { organizationId, question }, ct);
         response.EnsureSuccessStatusCode();
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
-        var sources = new HashSet<int>();
         var answer = new StringBuilder();
         string? eventName = null;
         while (await reader.ReadLineAsync(ct) is { } line)
         {
             if (line.StartsWith("event:")) eventName = line[6..].Trim();
-            else if (line.StartsWith("data:") && eventName == "sources")
-            {
-                using var payload = JsonDocument.Parse(line[5..]);
-                foreach (var source in payload.RootElement.EnumerateArray())
-                    sources.Add(source.GetProperty("n").GetInt32());
-            }
             else if (line.StartsWith("data:") && eventName == "token")
             {
                 using var token = JsonDocument.Parse(line[5..]);
@@ -32,15 +25,13 @@ internal sealed class WidgetAnswerProvider(HttpClient client) : IWidgetAnswerPro
             }
             else if (line.Length == 0)
             {
-                if (eventName == "done" && answer.Length > 0)
+                if (eventName == "done")
                 {
-                    var text = answer.ToString();
-                    var citations = Regex.Matches(text, @"\[(\d+)\]");
-                    if (citations.Count > 0 && citations.All(citation =>
-                        int.TryParse(citation.Groups[1].Value, out var number) && sources.Contains(number)))
-                        return text;
-
-                    return "I couldn't find an answer to that question in this business's documents.";
+                    // The AI service decides whether to answer or decline. Strip display
+                    // markers only after assembling all tokens, including split citations.
+                    var text = Regex.Replace(answer.ToString(), @"[ \t]*\[\d+(?:,\s*\d+)*\]", "").Trim();
+                    if (text.Length > 0) return text;
+                    break;
                 }
                 if (eventName == "error") break;
                 eventName = null;
