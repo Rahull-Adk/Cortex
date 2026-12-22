@@ -9,10 +9,27 @@
     cache: "no-store",
     ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
   });
+  const key = "cortex:" + endpoint.href;
+  function read(name) {
+    try { return localStorage.getItem(key + name); } catch { return null; }
+  }
+  function save(name, value) {
+    try {
+      if (value) localStorage.setItem(key + name, value);
+      else localStorage.removeItem(key + name);
+    } catch { /* Private browsing may block persistence. */ }
+  }
+  let token = read("visitor");
+  if (!/^[A-F0-9]{64}$/.test(token)) token = null;
   const start = async () => {
-    const response = await post("session");
+    const response = await post("session", token ? { visitorToken: token } : null);
     if (!response.ok) throw new Error("Widget unavailable");
-    return response.json();
+    const data = await response.json();
+    if (data.visitorToken) {
+      token = data.visitorToken;
+      save("visitor", token);
+    }
+    return data;
   };
   let visitor;
   try { visitor = await start(); } catch { return; }
@@ -66,7 +83,7 @@
       transition: transform .18s ease-in, opacity .16s, visibility .18s; visibility: hidden; opacity: 0; transform: translateY(12px) scale(.965); pointer-events: none;
     }
     header {
-      display: flex; flex: none; align-items: center; gap: 12px; padding: 18px;
+      display: flex; flex: none; align-items: center; gap: 5px; padding: 18px 12px;
       color: var(--on-accent); background-color: var(--accent);
       background-image: repeating-radial-gradient(circle at 102% -90%, transparent 0 13px, #fff2 13.5px 14px, transparent 14.5px 17px),
         linear-gradient(110deg, transparent 35%, #ffffff14);
@@ -129,6 +146,18 @@
     .compact footer { display: none }
     .compact textarea { max-height: 60px }
 
+    .avatar { margin-right: 5px }
+    .archive { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain;
+      background: #f6f8fc; padding: 14px; animation: rise .2s ease-out }
+    .archive h3 { margin: 4px 0 12px; font-size: 16px }
+    .entry { display: flex; align-items: center; margin: 8px 0; background: white; border: 1px solid #dee4ef; border-radius: 14px; padding-right: 5px }
+    .entry button:first-child, .action { display: block; height: auto; width: auto; flex: 1; padding: 12px;
+      font-weight: 600; text-align: left; overflow-wrap: anywhere; border-radius: 12px; font-size: 14px }
+    .entry small { color: #617089; font-weight: 400 }
+    .entry button:hover, .action:hover { background: #e2e8f5 }
+    .action { flex: none; background: #edf1fa; margin: 6px auto; text-align: center }
+    .archive .action:first-of-type { width: 100%; background: var(--accent); color: var(--on-accent) }
+    @media (max-width: 355px) { .avatar { display: none } }
     @keyframes rise { from { opacity: 0; transform: translateY(6px) } }
     @keyframes turn { from { opacity: 0; transform: rotate(-25deg) scale(.8) } }
     @keyframes bounce { 0%, 65%, 100% { transform: none; opacity: .5 } 30% { transform: translateY(-4px); opacity: 1 } }
@@ -185,6 +214,10 @@
   const subtitle = element("small", title);
   icon(subtitle, null, "M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6");
   subtitle.append("AI assistant");
+  const historyButton = element("button", header);
+  const newButton = element("button", header);
+  icon(newButton, "New chat", "M12 5v14M5 12h14");
+  newButton.title = "New chat";
   const close = element("button", header);
   const chevron = "M6 9l6 6 6-6";
   const chat = "M21 11.5a9 9 0 0 1-13.3 8L3 21l1.5-4.7A9 9 0 1 1 21 11.5zM8 12q4 4 8 0";
@@ -266,7 +299,9 @@
         window.visualViewport.addEventListener("resize", fitKeyboard);
         window.visualViewport.addEventListener("scroll", fitKeyboard);
       }
-      input.focus({ preventScroll: true });
+      if (!archive.hidden) archive.querySelector("button")?.focus({ preventScroll: true });
+      else if (input.disabled) log.focus({ preventScroll: true });
+      else input.focus({ preventScroll: true });
     } else {
       window.visualViewport?.removeEventListener("resize", fitKeyboard);
       window.visualViewport?.removeEventListener("scroll", fitKeyboard);
@@ -284,7 +319,154 @@
     }
   };
 
+  const archive = element("div", thread);
+  archive.className = "archive";
+  archive.hidden = true;
+  let active = read("active");
+  if (!/^[a-f0-9-]{36}$/i.test(active)) active = null;
+  let view = 0;
   let pending = false;
+  let refreshing;
+  async function request(path, body, method = "GET") {
+    const run = () => body ? post(path, { ...body, session: visitor.session }) :
+      fetch(new URL(path, endpoint), { method, cache: "no-store", credentials: "omit",
+        headers: { Authorization: "Bearer " + visitor.session } });
+    let response = await run();
+    if (response.status === 401) {
+      refreshing ??= start().finally(() => { refreshing = null; });
+      visitor = await refreshing;
+      response = await run();
+    }
+    if (!response.ok) throw Object.assign(new Error("Chat request failed"), { status: response.status });
+    return response.status === 204 ? null : response.json();
+  }
+  function action(parent, text, fn) {
+    const button = element("button", parent, text);
+    button.className = "action";
+    button.onclick = fn;
+    return button;
+  }
+  function changeView(browsing) {
+    view++;
+    archive.hidden = !browsing;
+    log.hidden = browsing;
+    form.hidden = browsing;
+    historyButton.title = browsing ? "Back to chat" : "Conversation history";
+    icon(historyButton, historyButton.title, browsing ? "M20 12H4m7-7-7 7 7 7" :
+      "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2");
+    pending = false;
+    input.disabled = false;
+    input.value = "";
+    updateComposer();
+    return view;
+  }
+  function select(id) {
+    active = id;
+    save("active", id);
+  }
+  function newChat() {
+    changeView(false);
+    select(null);
+    log.replaceChildren();
+    element("p", log, config.greeting);
+    log.scrollTop = 0;
+    updatePosition();
+    input.focus({ preventScroll: true });
+  }
+  function relative(date) {
+    const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(date)) / 60000));
+    if (!minutes) return "Just now";
+    const unit = minutes < 60 ? "minute" : minutes < 1440 ? "hour" : "day";
+    return new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(
+      -Math.floor(minutes / (unit === "day" ? 1440 : unit === "hour" ? 60 : 1)), unit);
+  }
+  async function browse(cursor = null) {
+    const stamp = cursor ? view : changeView(true);
+    if (!cursor) {
+      archive.replaceChildren();
+      element("h3", archive, "Conversations");
+      element("small", archive, "Saved on this browser for 30 days after the last message.");
+      action(archive, "+ New chat", newChat).focus({ preventScroll: true });
+    }
+    const loading = element("p", archive, "Loading...");
+    try {
+      const page = await request("conversations" + (cursor ? "?before=" + encodeURIComponent(cursor) : ""));
+      if (stamp !== view) return;
+      loading.remove();
+      if (!archive.querySelector(".entry") && !page.items.length) element("p", archive, "No conversations yet.");
+      for (const item of page.items) {
+        const row = element("div", archive);
+        row.className = "entry";
+        const open = element("button", row, item.title);
+        element("small", open, relative(item.updatedAt));
+        open.onclick = () => restore(item.id);
+        const remove = element("button", row);
+        icon(remove, "Delete " + item.title, "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7");
+        remove.onclick = async () => {
+          if (!window.confirm("Permanently delete this conversation?")) return;
+          remove.disabled = true;
+          try {
+            await request("conversations/" + item.id, null, "DELETE");
+            if (active === item.id) newChat();
+            else if (view === stamp) browse();
+          } catch {
+            remove.disabled = false;
+            if (view === stamp) element("p", archive, "Could not delete this chat. Please try again.");
+          }
+        };
+      }
+      if (page.nextCursor) action(archive, "Show more", e => { e.currentTarget.remove(); browse(page.nextCursor); });
+    } catch {
+      if (stamp !== view) return;
+      loading.remove();
+      action(archive, "Retry loading history", () => browse());
+    }
+  }
+  async function restore(id, before = null) {
+    const stamp = before ? view : changeView(false);
+    if (!before) {
+      select(id);
+      log.replaceChildren();
+      input.disabled = true;
+      if (!panel.hasAttribute("inert")) log.focus({ preventScroll: true });
+    }
+    const loading = element("p", log, "Loading...");
+    log.prepend(loading);
+    try {
+      const page = await request("conversations/" + id + "/messages" + (before ? "?before=" + before : ""));
+      if (stamp !== view) return;
+      loading.remove();
+      const oldHeight = log.scrollHeight;
+      const fragment = document.createDocumentFragment();
+      if (page.nextCursor) action(fragment, "Load older messages", e => {
+        e.currentTarget.remove();
+        restore(id, page.nextCursor);
+      });
+      else element("p", fragment, config.greeting);
+      for (const line of page.items) {
+        const bubble = element("p", fragment, line.content);
+        if (line.role === "user") bubble.className = "visitor";
+      }
+      log.prepend(fragment);
+      if (before) log.scrollTop += log.scrollHeight - oldHeight;
+      else {
+        input.disabled = false;
+        toBottom();
+        if (root.activeElement === log) input.focus({ preventScroll: true });
+      }
+    } catch (err) {
+      if (stamp !== view) return;
+      loading.remove();
+      if (err.status === 404) return newChat();
+      const retry = action(log, "Retry loading messages", () => restore(id));
+      log.prepend(retry);
+      log.scrollTop = 0;
+    }
+  }
+  historyButton.onclick = () => archive.hidden ? browse() : active ? restore(active) : newChat();
+  newButton.onclick = newChat;
+  changeView(false);
+  if (active) restore(active);
   function updateComposer() {
     input.style.height = "";
     input.style.height = input.scrollHeight + "px";
@@ -300,12 +482,16 @@
   form.onsubmit = async event => {
     event.preventDefault();
     const question = input.value.trim();
-    if (!question || pending) return;
-    pending = true;
+    if (!question || pending || input.disabled) return;
     input.value = "";
+    const bubble = element("p", log, question);
+    bubble.className = "visitor";
+    await transmit({ question, conversationId: active, requestId: crypto.randomUUID() }, bubble);
+  };
+  async function transmit(body, bubble) {
+    pending = true;
     updateComposer();
     input.focus({ preventScroll: true });
-    element("p", log, question).className = "visitor";
     const typing = element("p", log);
     typing.className = "typing";
     typing.setAttribute("role", "status");
@@ -313,15 +499,41 @@
     for (let i = 0; i < 3; i++) element("span", typing);
     toBottom();
 
-    const ask = () => post("messages", { question, session: visitor.session });
+    const stamp = view;
+    const { question } = body;
     let answer;
     try {
-      let response = await ask();
-      if (response.status === 401) { visitor = await start(); response = await ask(); }
-      if (!response.ok) throw new Error("Answer unavailable");
-      answer = (await response.json()).answer;
-    } catch {
-      answer = "The assistant could not answer right now. Please try again later.";
+      const result = await request("messages", body);
+      if (stamp !== view) {
+        if (!archive.hidden) browse();
+        else if (active === result.conversationId) restore(active);
+        return;
+      }
+      select(result.conversationId);
+      answer = result.answer;
+    } catch (err) {
+      if (stamp !== view) return;
+      typing.remove();
+      pending = false;
+      updateComposer();
+      if (err.status === 404) {
+        newChat();
+        input.value = question;
+        updateComposer();
+        return;
+      }
+      const retry = action(log, "Could not send. Retry", () => {
+        if (pending) return;
+        retry.remove();
+        if (active !== body.conversationId) {
+          restore(active);
+          return;
+        }
+        log.append(bubble);
+        transmit(body, bubble);
+      });
+      if (following) toBottom();
+      return;
     }
     pending = false;
     send.disabled = !input.value.trim();
@@ -335,5 +547,5 @@
     }
     updatePosition();
     if (panel.hasAttribute("inert")) launcher.classList.add("unread");
-  };
+  }
 })();
