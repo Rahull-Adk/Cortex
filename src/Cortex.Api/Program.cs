@@ -81,7 +81,7 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("WidgetPublic", policy => policy.AllowAnyOrigin().WithMethods("GET", "POST").WithHeaders("Content-Type"));
+    options.AddPolicy("WidgetPublic", policy => policy.AllowAnyOrigin().WithMethods("GET", "POST", "DELETE").WithHeaders("Content-Type", "Authorization"));
     options.AddPolicy("FrontendPolicy", policy =>
     {
         policy.WithOrigins(builder.Configuration["Frontend:BaseUrl"]!.TrimEnd('/'))

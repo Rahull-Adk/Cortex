@@ -67,7 +67,7 @@ public sealed class WidgetService(IWidgetRepository widgets, IUnitOfWork unitOfW
         return new PublicWidgetConfig(widget.PublicId, widget.Name, widget.Greeting, widget.PrimaryColor, widget.Position);
     }
 
-    internal async Task<Result<Widget>> ResolvePublicAsync(string publicId, string? origin, CancellationToken ct)
+    public async Task<Result<Widget>> ResolvePublicAsync(string publicId, string? origin, CancellationToken ct)
     {
         if (publicId.Length > 54) return NotFound;
         var widget = await widgets.FindActiveByPublicIdAsync(publicId, ct);

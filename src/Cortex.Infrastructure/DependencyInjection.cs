@@ -36,6 +36,9 @@ public static class DependencyInjection
             client.BaseAddress = new Uri((configuration["Widget:AiBaseUrl"] ?? "http://localhost:8000").TrimEnd('/') + "/");
             client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
         });
+        services.AddScoped<ConversationStore>();
+        services.AddScoped<IConversationStore>(sp => sp.GetRequiredService<ConversationStore>());
+        services.AddHostedService<ConversationCleanup>();
         services.AddScoped<IWidgetRepository, WidgetRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();

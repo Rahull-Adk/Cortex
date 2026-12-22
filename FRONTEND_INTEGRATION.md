@@ -198,6 +198,61 @@ Call `GET /api/organizations/{organizationId}/widget/embed` using the owner's or
 
 Set `Widget__PublicBaseUrl` to the externally accessible HTTPS API address (HTTP loopback for development). Set `Widget__AiBaseUrl` to the Python retrieval service base address accessible from the API process. On a multi-instance deployment share the ASP.NET Data Protection key ring for visitor sessions.
 
-The script loads the saved appearance via credential-free POST to `/api/public/widgets/{publicId}/session` and mounts a launcher in a shadow root. If the website enforces Content Security Policy, its script and connection policies must permit the API address and its style policy must permit the loader's styles. Visitors submit individual questions to `/api/public/widgets/{publicId}/messages`. Each request carries a short-lived session bound to the widget and origin. Public widget content is available to anonymous visitors. Origin checks control browser embedding. The API resolves the organization from the widget, checks paid access and answer quota, and returns the completed Python service answer. Configure and run ingestion and retrieval against the same organization data.
+The script loads the saved appearance via credential-free POST to `/api/public/widgets/{publicId}/session` and mounts a launcher in a shadow root. If the website enforces Content Security Policy, its script and connection policies must permit the API address and its style policy must permit the loader's styles. Visitors submit questions and optional conversation identifiers to `/api/public/widgets/{publicId}/messages`. Each request carries a short-lived session bound to the widget and origin. Public widget content is available to anonymous visitors. Origin checks control browser embedding. The API resolves the organization from the widget, checks paid access and answer quota, and returns the completed Python service answer. Configure and run ingestion and retrieval against the same organization data.
 
 Apply the AddWidgets migration through the usual deployment migration step.
+
+### Visitor conversations
+
+Deploy the additive `AddWidgetConversations` migration before rolling out the API and its bundled widget. The existing embed code still works. A cached older widget can send single questions until the browser refreshes. Older in-flight sessions renew on 401. Previous transient chats cannot be backfilled.
+
+All paths below are relative to `/api/public/widgets/{publicId}/`. Requests use the allowed browser Origin, omit cookies and must not be cached. The widget handles these calls directly. No Next.js proxy or dashboard change is required.
+
+1. POST `session` with an empty body on first visit. The response includes `config`, `visitorToken` and `session`. On later visits and 401, POST JSON `{"visitorToken":"<saved token>"}` to renew the 20-minute session and retry once.
+2. POST `messages` as shown below. Generate a fresh UUID for each new question. Reuse it when retrying the same request. Pass the returned conversation ID to continue the thread. New chat resets the ID to null. The first successful exchange creates the chat and its title.
+3. Use `Authorization: Bearer <session>` for the GET and DELETE calls. GET `conversations` returns up to 20 summaries (id, title, updatedAt) newest first. GET `conversations/{id}/messages` returns the latest 50 lines (id, sequence, role, content, createdAt) oldest first. Both responses contain `items` and `nextCursor`. Request older results with `?before=<nextCursor>` until it is null. Prepend older message pages.
+4. DELETE `conversations/{id}` permanently removes the chat and messages and returns 204. Unknown, expired and unowned threads return 404. A 409 means another write for the visitor is in progress. Retry after it finishes. The existing quota policy applies only to new AI answers.
+
+Example message request
+
+```json
+{
+  "session": "<short-lived session>",
+  "conversationId": null,
+  "requestId": "81f7e6ac-d099-457c-a2f8-e46d7bde8672",
+  "question": "What is your refund policy?"
+}
+```
+
+Example response
+
+```json
+{
+  "conversationId": "cf446bd5-924d-46ac-bc76-f3009ccb3081",
+  "messageId": "19bd982a-a6a9-498d-966f-8f9213753c08",
+  "answer": "You can request a refund within 30 days."
+}
+```
+
+The browser stores the opaque visitor credential and active conversation ID per website origin and widget endpoint. Anyone using the same browser profile on that site or scripts running on that origin can access that visitor's history. Treat tokens as secrets. Never log credentials or put them in URLs. Clearing storage or rotating the widget ID loses access. Blocked storage limits continuity to the open page. History is held in PostgreSQL. Chats expire 30 days after the last successful exchange. Background cleanup runs on startup and every 12 hours. Reading history does not reset expiry.
+
+### AI service handoff
+
+The backend sends POST `/policy/stream` with the newest three completed exchanges in chronological order, up to 4,000 Unicode characters per message. A new chat sends an empty history. The current question appears separately. The existing SSE token and done events remain unchanged.
+
+```json
+{
+  "organizationId": "633bd860-ed3a-405e-8062-65892bf23b46",
+  "question": "What about digital products?",
+  "history": [
+    { "role": "user", "content": "What is your refund policy?" },
+    { "role": "assistant", "content": "You can request a refund within 30 days." }
+  ]
+}
+```
+
+For contextual retrieval, use the prior turns to resolve the new question before embedding or searching. For example, search for the refund policy for digital products. Treat previous replies as conversational context and ground policy claims in the organization's retrieved documents.
+
+### Local verification
+
+Run `dotnet test` with Docker available for PostgreSQL Testcontainers. From the repository root, run `node test/widget-history.cjs` with Edge and playwright-core available to test desktop and mobile flows with simulated API responses.

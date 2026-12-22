@@ -8,9 +8,9 @@ namespace Cortex.Infrastructure.Widgets;
 
 internal sealed class WidgetAnswerProvider(HttpClient client) : IWidgetAnswerProvider
 {
-    public async Task<string> AnswerAsync(Guid organizationId, string question, CancellationToken ct)
+    public async Task<string> AnswerAsync(Guid organizationId, string question, CancellationToken ct, IReadOnlyList<ChatTurn>? history = null)
     {
-        using var response = await client.PostAsJsonAsync("policy/stream", new { organizationId, question }, ct);
+        using var response = await client.PostAsJsonAsync("policy/stream", new { organizationId, question, history = history ?? [] }, ct);
         response.EnsureSuccessStatusCode();
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
         var answer = new StringBuilder();

@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using Cortex.Application.Interfaces;
 using Cortex.Infrastructure;
@@ -31,6 +31,38 @@ public class WidgetAnswerTests
     public async Task RejectsIncompleteOrEmptyReplies(string events)
     {
         await Assert.ThrowsAsync<HttpRequestException>(() => ReadAnswerAsync(events));
+    }
+
+    [Fact]
+    public async Task PostsOrderedHistorySeparateFromCurrentQuestion()
+    {
+        var services = new ServiceCollection();
+        services.AddInfrastructure(new ConfigurationBuilder().Build());
+        var handler = new Capture();
+        services.AddHttpClient(nameof(IWidgetAnswerProvider)).ConfigurePrimaryHttpMessageHandler(() => handler);
+        using var provider = services.BuildServiceProvider();
+        var org = Guid.NewGuid();
+        await provider.GetRequiredService<IWidgetAnswerProvider>().AnswerAsync(org, "Digital?", default,
+            [new("user", "Refunds?"), new("assistant", "30 days")]);
+        var body = handler.Body;
+        Assert.Equal(org, body.GetProperty("organizationId").GetGuid());
+        Assert.Equal("Digital?", body.GetProperty("question").GetString());
+        Assert.Equal("user", body.GetProperty("history")[0].GetProperty("role").GetString());
+        Assert.Equal("30 days", body.GetProperty("history")[1].GetProperty("content").GetString());
+    }
+
+    private sealed class Capture : HttpMessageHandler
+    {
+        public JsonElement Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Body = JsonSerializer.Deserialize<JsonElement>(await request.Content!.ReadAsStringAsync(ct));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("event: token\ndata: {\"text\":\"Yes\"}\n\nevent: done\ndata: {}\n\n")
+            };
+        }
     }
 
     private static async Task<string> ReadAnswerAsync(string events)
