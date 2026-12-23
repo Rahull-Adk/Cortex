@@ -3,4 +3,7 @@
 **/.vs/
 .git/
 .env
+**/*.pfx
+**/*.p12
+**/key-*.xml
 **/appsettings.*.local.json

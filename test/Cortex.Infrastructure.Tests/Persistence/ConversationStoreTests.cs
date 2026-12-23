@@ -2,7 +2,6 @@ using Cortex.Domain.Entities;
 using Cortex.Infrastructure.Persistence;
 using Cortex.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
-using Testcontainers.PostgreSql;
 
 namespace Cortex.Infrastructure.Tests.Persistence;
 
@@ -11,11 +10,9 @@ public sealed class ConversationStoreTests
     [Fact]
     public async Task MigratesAndScopesHistoryOrdersPagesAndExpiresInactiveChats()
     {
-        var local = Environment.GetEnvironmentVariable("CORTEX_TEMP_PG_PASSWORD");
-        await using var container = local == null ? new PostgreSqlBuilder("pgvector/pgvector:pg17").Build() : null;
-        if (container != null) await container.StartAsync();
-        var connection = container?.GetConnectionString() ??
-            $"Host=127.0.0.1;Port=47319;Database=cortex_history_tests;Username=postgres;Password={local}";
+        await using var postgres = new TestPostgres();
+        await postgres.StartAsync();
+        var connection = postgres.GetConnectionString();
         var options = new DbContextOptionsBuilder<CortexDbContext>().UseNpgsql(connection).Options;
         await using var db = new CortexDbContext(options);
         await db.Database.MigrateAsync();

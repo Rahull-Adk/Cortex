@@ -10,6 +10,7 @@ public static class RolePermissions
         Permission.OrganizationView,
         Permission.MembersView,
         Permission.DocumentsView,
+        Permission.CatalogView,
     ];
 
     private static readonly FrozenSet<Permission> Admin =
@@ -20,6 +21,7 @@ public static class RolePermissions
         Permission.MembersManage,
         Permission.BillingView,
         Permission.DocumentsManage,
+        Permission.CatalogManage,
     ];
 
     private static readonly FrozenSet<Permission> Owner =

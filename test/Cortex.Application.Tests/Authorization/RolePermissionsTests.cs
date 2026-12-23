@@ -22,6 +22,8 @@ public class RolePermissionsTests
         { Permission.DocumentsView, true, true, true },
         { Permission.DocumentsManage, true, true, false },
         { Permission.WidgetsManage, true, true, false },
+        { Permission.CatalogView, true, true, true },
+        { Permission.CatalogManage, true, true, false },
     };
 
     [Theory]
@@ -98,7 +100,7 @@ public class RolePermissionsTests
     [Fact]
     public void Has_Member_CannotChangeAnything()
     {
-        Permission[] readOnly = [Permission.OrganizationView, Permission.MembersView, Permission.DocumentsView];
+        Permission[] readOnly = [Permission.OrganizationView, Permission.MembersView, Permission.DocumentsView, Permission.CatalogView];
 
         var granted = Enum.GetValues<Permission>()
             .Where(permission => RolePermissions.Has(OrganizationRole.Member, permission));

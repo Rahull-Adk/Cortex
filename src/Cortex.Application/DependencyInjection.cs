@@ -1,5 +1,6 @@
 using Cortex.Application.Auth;
 using Cortex.Application.Authorization;
+using Cortex.Application.Catalog;
 using Cortex.Application.Documents;
 using Cortex.Application.Ingestion;
 using Cortex.Application.Organizations;
@@ -19,6 +20,10 @@ public static class DependencyInjection
         services.AddScoped<Cortex.Application.Widgets.WidgetChatService>();
         services.AddScoped<AuthService>();
         services.AddScoped<OrganizationAuthorizer>();
+        services.AddSingleton<CatalogSyncSignal>();
+        services.AddScoped<CatalogIntegrationService>();
+        services.AddScoped<CatalogSyncService>();
+        services.AddScoped<CatalogProductService>();
         services.AddScoped<OrganizationService>();
         services.AddScoped<MemberService>();
         services.AddScoped<InvitationService>();

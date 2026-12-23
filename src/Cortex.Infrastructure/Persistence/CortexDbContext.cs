@@ -20,6 +20,10 @@ public class CortexDbContext : DbContext
     public DbSet<AiUsagePeriod> AiUsagePeriods => Set<AiUsagePeriod>();
     public DbSet<OrganizationStorageUsage> OrganizationStorageUsage => Set<OrganizationStorageUsage>();
     public DbSet<Document> Documents => Set<Document>();
+    public DbSet<CatalogIntegration> CatalogIntegrations => Set<CatalogIntegration>();
+    public DbSet<CatalogProduct> CatalogProducts => Set<CatalogProduct>();
+    public DbSet<CatalogProductVariant> CatalogProductVariants => Set<CatalogProductVariant>();
+    public DbSet<CatalogSyncRun> CatalogSyncRuns => Set<CatalogSyncRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

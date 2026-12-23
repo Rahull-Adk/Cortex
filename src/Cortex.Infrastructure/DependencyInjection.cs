@@ -3,6 +3,7 @@ using Cortex.Infrastructure.Auth;
 using Cortex.Infrastructure.Auth.Settings;
 using Cortex.Infrastructure.Billing;
 using Cortex.Infrastructure.Billing.Settings;
+using Cortex.Infrastructure.Catalog;
 using Cortex.Infrastructure.Messaging;
 using Cortex.Infrastructure.Messaging.Settings;
 using Cortex.Infrastructure.Persistence;
@@ -12,13 +13,15 @@ using Cortex.Infrastructure.Storage.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Cortex.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration,
+        IHostEnvironment? environment = null)
     {
         services.AddDbContext<CortexDbContext>(options =>
             options.UseNpgsql(configuration.GetConnectionString("DefaultConnection")));
@@ -30,6 +33,7 @@ public static class DependencyInjection
         services.Configure<StripeSettings>(configuration.GetSection("Stripe"));
         services.Configure<S3Settings>(configuration.GetSection("S3"));
         services.Configure<SqsSettings>(configuration.GetSection("Sqs"));
+        services.AddCatalog(configuration, environment?.IsDevelopment() == true);
 
         services.AddHttpClient<IWidgetAnswerProvider, Widgets.WidgetAnswerProvider>(client =>
         {

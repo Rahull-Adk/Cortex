@@ -2,17 +2,15 @@ using Cortex.Domain.Entities;
 using Cortex.Infrastructure.Persistence;
 using Cortex.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
-using Testcontainers.PostgreSql;
 
 namespace Cortex.Infrastructure.Tests.Persistence;
 
-// Needs a running Docker daemon: the atomic quota updates are only meaningful against real PostgreSQL.
 public class UsageRepositoryTests : IAsyncLifetime
 {
     private static readonly DateTime PeriodStart = new(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime PeriodEnd = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
+    private readonly TestPostgres _postgres = new();
     private Guid _organizationId;
 
     public async Task InitializeAsync()
