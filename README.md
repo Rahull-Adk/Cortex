@@ -61,7 +61,7 @@ flowchart LR
 
 ## Status
 
-The backend supports accounts, organizations, billing, document uploads, ingestion queues, and widget configuration. The API serves an embeddable chat widget and forwards paid visitor questions to the separate Python retrieval service.
+The backend supports accounts, organizations, billing, document uploads, ingestion queues, product catalogs and widget configuration. The API serves an embeddable chat widget and forwards paid visitor questions to the separate Python retrieval service.
 
 | Feature | Status |
 | --- | :---: |
@@ -75,8 +75,13 @@ The backend supports accounts, organizations, billing, document uploads, ingesti
 | Visitor sessions and document answers | Implemented through the Python retrieval service |
 | Widget appearance and allowed website origins | ✅ Done |
 | Assistant tone and behavior customization | 🚧 Planned |
-| Commerce integrations (product lookup, add to cart) | 🚧 Planned |
+| [Product API and JSON feed integration](CATALOG_INTEGRATION.md) | Sync, local search and live price and inventory checks |
+| Cart and checkout | 🚧 Planned |
 | Per-organization subscriptions and Stripe billing | ✅ Backend implemented |
+
+## Product catalogs
+
+Owners and Admins can connect one merchant API or JSON feed per organization. All members can search the synchronized catalog. Owners and Admins can also verify current prices and stock with the merchant. See the [catalog guide](CATALOG_INTEGRATION.md) for the local HTTPS simulator, Scalar walkthrough, field mappings and deployment settings for encrypted credentials.
 
 ## Widget backend
 

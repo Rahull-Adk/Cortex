@@ -3,13 +3,12 @@ using Cortex.Domain.Enums;
 using Cortex.Infrastructure.Persistence;
 using Cortex.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
-using Testcontainers.PostgreSql;
 
 namespace Cortex.Infrastructure.Tests.Persistence;
 
 public class DocumentPersistenceTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("pgvector/pgvector:pg17").Build();
+    private readonly TestPostgres _postgres = new();
     private Guid _organizationId;
     private Guid _userId;
 

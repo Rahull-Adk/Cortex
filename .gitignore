@@ -203,6 +203,7 @@ ClientBin/
 *.dbproj.schemaview
 *.jfm
 *.pfx
+*.p12
 *.publishsettings
 node_modules/
 orleans.codegen.cs

@@ -8,7 +8,7 @@ From the repository root, copy `.env.example` to `.env`, fill in the values, the
 docker compose up --build
 ```
 
-The API listens at `http://localhost:5203`. PostgreSQL is not included in Docker Compose: each developer runs or provisions their own PostgreSQL instance, creates a database, and applies the EF Core migrations before starting the API container.
+The API listens at `http://localhost:5203`. Compose includes PostgreSQL with pgvector. Use `Host=postgres;Port=5432` inside Compose and `Host=localhost;Port=5433` for migrations from the host. Apply the EF Core migrations before starting the API.
 
 For PostgreSQL running on the same computer, set `Host=host.docker.internal` in `ConnectionStrings__DefaultConnection`. Keep the database name and credentials the same as the database they created. The API container uses this connection string to connect to the host database.
 
@@ -18,7 +18,7 @@ To create the local database and apply migrations from the repository root, inst
 dotnet ef database update --project src/Cortex.Infrastructure/Cortex.Infrastructure.csproj --startup-project src/Cortex.Infrastructure/Cortex.Infrastructure.csproj
 ```
 
-For migrations run directly on the host, use `Host=localhost` in the connection string. In PowerShell: `$env:ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=<database>;Username=<user>;Password=<password>"`. In bash: `export ConnectionStrings__DefaultConnection='Host=localhost;Port=5432;Database=<database>;Username=<user>;Password=<password>'`. In `.env`, use `Host=host.docker.internal` so the API container can reach PostgreSQL on the host.
+For a separate PostgreSQL installation, use its own host and port when running migrations. For example, in PowerShell set `$env:ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=<database>;Username=<user>;Password=<password>"`. In bash use `export ConnectionStrings__DefaultConnection='Host=localhost;Port=5432;Database=<database>;Username=<user>;Password=<password>'`.
 
 Required local configuration:
 
@@ -91,6 +91,8 @@ Roles are sent and returned as strings: `Owner`, `Admin`, `Member`. Only `Admin`
 | View business and members | yes | yes | yes |
 | Update business details | yes | yes | no |
 | Invite, change and remove members | yes | yes | no |
+| Search and view synchronized catalog products | yes | yes | yes |
+| Connect a catalog, manage sync or request live merchant data | yes | yes | no |
 
 A caller who is not a member gets `404`, the same as for a business that doesn't exist. A member without the needed permission gets `403`. Hide controls by role in the UI, but treat these responses as the source of truth.
 
@@ -172,6 +174,34 @@ Locally, Docker Compose runs MinIO with uploads at `http://localhost:9000` and i
 ### Local Stripe setup
 
 Set `Stripe__SecretKey`, `Stripe__WebhookSecret`, `Stripe__Prices__starter` and `Stripe__Prices__growth` (see `.env.example`). Create two monthly THB prices in Stripe test mode and enable plan switching in the customer portal settings. Forward webhooks with `stripe listen --forward-to localhost:5203/api/webhooks/stripe` and use the signing secret it prints. The endpoint needs `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
+
+## Product catalog integration
+
+Use `/api/organizations/{organizationId}/catalog` as the base. The [catalog guide](CATALOG_INTEGRATION.md) includes request bodies, all 14 operations and a local Scalar walkthrough.
+
+### Connect and monitor a store
+
+1. Owners and Admins can send a merchant connection to `POST /integration/test`. Use the sanitized sample and `fieldPaths` to build the mapping. Submit the full configuration to `POST /integration/preview` and show the per-item errors beside the mapped fields.
+2. Send the same body to `POST /integration`. A `201` includes the sanitized settings. If enabled, the first sync is already queued. Read settings later with `GET /integration`. Keep the credential field blank when editing. Store only the `hasCredentials` indicator in UI state. Never put credentials in URLs, browser storage, logs or analytics.
+3. Use `PUT /integration` for a full replacement. Omit `authentication.value` to preserve it for the same origin, auth type and header. Supply a new credential after those change. Setting `isEnabled` to `false` suspends sync and live requests. `DELETE /integration` permanently removes imported data and history.
+4. `POST /sync` returns `202` and the operation `id`. Repeated clicks reuse pending or running work. Poll `GET /sync/status` while `latest.status` is `Pending` or `Running`. Show `Completed`, `Partial` or `Failed` and the counters. Use `GET /sync/history?page=1&pageSize=20` for earlier operations.
+
+### Search and verify
+
+All members can use `GET /products?search=running+shoes&color=red&size=42&maxPrice=150&currency=USD&inStock=true`. Results include `items`, `total`, `page` and `pageSize`. Attributes use mapped keys. One active variant must satisfy all offer filters. A matching product still includes all its active variants. Use `GET /products/{id}` for stored details.
+
+Show live controls only to Owners and Admins. Check `capabilities.liveSearch` before `GET /products/live-search` and `capabilities.liveVerification` before `GET /products/{id}/live` or `POST /products/verify`. Use the Cortex UUIDs returned by local search. A live search hit can have a null `id` until imported.
+
+```json
+{
+  "items": [
+    { "productId": "af6e3160-f154-4360-9aca-b59ae073fab0" },
+    { "productId": "57228746-ea33-49ba-924f-4e55bf79dd2c", "variantId": "9fad55de-ef71-4937-8508-217b6b76a55e" }
+  ]
+}
+```
+
+Verification accepts one to five selections and returns an array in input order. Check each entry's `freshness` and use `variant` for a selected offer. `live` includes a verification time on the product. `synced` is stored data. Mark `stale` prices as unverified, and handle `unavailable` without displaying a price. A null `isAvailable` means unknown. Never treat it as in stock. Render merchant strings as text and treat external product and image URLs as untrusted.
 
 ## Website widget configuration
 

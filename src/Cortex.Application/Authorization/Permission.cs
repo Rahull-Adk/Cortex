@@ -13,4 +13,6 @@ public enum Permission
     DocumentsView,
     DocumentsManage,
     WidgetsManage,
+    CatalogView,
+    CatalogManage,
 }

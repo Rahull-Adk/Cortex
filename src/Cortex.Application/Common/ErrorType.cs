@@ -8,4 +8,7 @@ public enum ErrorType
     NotFound,
     Conflict,
     PaymentRequired,
+    BadGateway,
+    RateLimited,
+    Unavailable,
 }

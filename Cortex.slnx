@@ -8,5 +8,6 @@
   <Folder Name="/test/">
     <Project Path="test/Cortex.Application.Tests/Cortex.Application.Tests.csproj" />
     <Project Path="test/Cortex.Infrastructure.Tests/Cortex.Infrastructure.Tests.csproj" />
+    <Project Path="test/Cortex.MerchantSimulator/Cortex.MerchantSimulator.csproj" />
   </Folder>
 </Solution>

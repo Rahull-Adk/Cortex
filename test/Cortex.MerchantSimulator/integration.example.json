@@ -1,0 +1,46 @@
+{
+  "name": "Local shoe store",
+  "sourceType": "RestApi",
+  "baseUrl": "https://localhost:7249",
+  "productsPath": "/products",
+  "productDetailPath": "/products/{id}",
+  "authentication": {
+    "type": "ApiKey",
+    "headerName": "X-API-Key",
+    "value": "simulator-read-only"
+  },
+  "pagination": {
+    "type": "Page",
+    "pageParameter": "page",
+    "pageSizeParameter": "limit",
+    "pageSize": 1,
+    "firstPage": 1
+  },
+  "queryParameters": {
+    "search": "q",
+    "category": "category",
+    "maxPrice": "maxPrice",
+    "attributes": { "color": "color" }
+  },
+  "mapping": {
+    "itemsPath": "products",
+    "detailPath": "product",
+    "externalId": "id",
+    "name": "name",
+    "productUrl": "url",
+    "price": "price",
+    "currency": "currency",
+    "brand": "brand",
+    "category": "category",
+    "stockQuantity": "stock",
+    "variantsPath": "variants",
+    "variant": {
+      "externalId": "id",
+      "sku": "sku",
+      "stockQuantity": "stock",
+      "attributes": { "color": "color", "size": "size" }
+    }
+  },
+  "syncIntervalMinutes": 30,
+  "isEnabled": true
+}
