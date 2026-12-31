@@ -57,6 +57,44 @@ public sealed class MerchantCatalogClientTests : IDisposable
     }
 
     [Fact]
+    public async Task ExistingCourseMappingInfersCourseOnListAndDetailAndAllowsExplicitOverride()
+    {
+        const string course = """{"_id":"42","title":"Vegetarian Nutrition","price":12}""";
+        var mapping = new ProductMapping
+        {
+            ItemsPath = "courses", DetailPath = "course", ExternalId = "_id", Name = "title",
+            ProductUrl = "/course/{id}", Price = "price", DefaultCurrency = "USD"
+        };
+        var client = Client();
+        var store = Integration(A with { Mapping = mapping });
+        _handler.Respond = _ => Json($$"""{"courses":[{{course}}]}""");
+        var page = await client.GetProductsAsync(store, new(0, null, 5), default);
+        Assert.Equal("""{"entity_type":"course"}""", Assert.Single(page.Value.Products).Attributes);
+
+        _handler.Respond = _ => Json($$"""{"course":{{course}} }""");
+        var detail = await client.GetProductAsync(store, "42", default);
+        Assert.Equal("""{"entity_type":"course"}""", detail.Value.Attributes);
+        var explicitType = Integration(A with { Mapping = mapping with { EntityType = CatalogEntityType.Product } });
+        var overridden = await client.GetProductAsync(explicitType, "42", default);
+        Assert.Equal("""{"entity_type":"product"}""", overridden.Value.Attributes);
+    }
+
+    [Fact]
+    public async Task CatalogTypeIsTheFallbackForMixedFeeds()
+    {
+        var mapping = A.Mapping with
+        {
+            EntityType = CatalogEntityType.Course, Attributes = new() { ["entity_type"] = "kind" }
+        };
+        _handler.Respond = _ => Json(APage(
+            """{"id":1,"name":"Consultation","price":40,"kind":"service","url":"https://shop.example/consult"}""",
+            """{"id":2,"name":"Nutrition","price":25,"url":"https://shop.example/nutrition"}"""));
+        var page = await Client().GetProductsAsync(Integration(A with { Mapping = mapping }), new(0, null, 5), default);
+        Assert.Equal("""{"entity_type":"service"}""", page.Value.Products[0].Attributes);
+        Assert.Equal("""{"entity_type":"course"}""", page.Value.Products[1].Attributes);
+    }
+
+    [Fact]
     public async Task StorefrontPathBuildsLinksFromMappedIdsForListsAndLiveDetails()
     {
         const string course = """{"_id":"spring 26","name":"Course","price":12}""";

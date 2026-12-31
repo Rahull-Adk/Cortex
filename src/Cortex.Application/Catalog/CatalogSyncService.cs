@@ -29,7 +29,8 @@ public sealed class CatalogSyncService(ICatalogRepository repository, Organizati
         var integration = access.Value;
         var history = await repository.HistoryAsync(integration.Id, 1, 1, ct);
         return new CatalogSyncState(integration.IsEnabled, integration.LastSuccessfulSyncAt,
-            integration.NextSyncAt, history.Items.FirstOrDefault());
+            integration.NextSyncAt, history.Items.FirstOrDefault(),
+            integration.IsEnabled && await repository.ReadyIndexAsync(integration, ct) != null);
     }
 
     public async Task<Result<CatalogPage<CatalogSyncRunDto>>> HistoryAsync(Guid userId, Guid organizationId,

@@ -18,6 +18,18 @@ public sealed class CatalogValidationTests
         Mapping = new() { Price = "pricing.amount", DefaultCurrency = "USD" }
     };
 
+    [Fact]
+    public void CatalogEntityTypeIsOptionalAndAcceptsOnlyKnownValues()
+    {
+        Assert.True(_validator.Validate(Valid).IsValid);
+        var mapping = JsonSerializer.Deserialize<ProductMapping>(
+            """{"entityType":"course","price":"price","defaultCurrency":"USD"}""", JsonSerializerOptions.Web)!;
+        Assert.Equal(CatalogEntityType.Course, mapping.EntityType);
+        Assert.True(_validator.Validate(Valid with { Mapping = mapping }).IsValid);
+        var invalid = Valid with { Mapping = mapping with { EntityType = (CatalogEntityType)999 } };
+        Assert.Contains(_validator.Validate(invalid).Errors, error => error.PropertyName == "Mapping.EntityType");
+    }
+
     [Theory]
     [InlineData("http://shop.example")]
     [InlineData("https://localhost:7249")]

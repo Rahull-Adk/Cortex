@@ -12,6 +12,23 @@ namespace Cortex.Api.Controllers;
 [ProducesProblem(404, Description = "Organization, integration or product not found.")]
 public sealed class CatalogProductsController(CatalogProductService products) : ApiControllerBase
 {
+    [HttpPost("recommendations")]
+    [RequestSizeLimit(8192)]
+    [EndpointSummary("Preview product recommendations")]
+    [EndpointDescription("Owner or Admin. Uses one AI answer. Returns up to five available offers in ranked order.")]
+    [ProducesResponseType<CatalogRecommendations>(200, "application/json")]
+    [ProducesValidationProblem]
+    [ProducesProblem(402)]
+    [ProducesProblem(403)]
+    [ProducesProblem(409)]
+    [ProducesProblem(503)]
+    public async Task<IActionResult> Recommend(Guid organizationId, RecommendationRequest request,
+        [FromServices] CatalogRecommendationService recommendations, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        return FromResult(await recommendations.PreviewAsync(userId, organizationId, request, ct), Ok);
+    }
+
     [HttpGet]
     [EndpointSummary("Search the synchronized catalog")]
     [EndpointDescription("Any member. Add mapped attribute names directly to the query, for example ?search=running+shoes&color=red&size=42&maxPrice=150&currency=USD&inStock=true. All offer filters must match the same variant.")]

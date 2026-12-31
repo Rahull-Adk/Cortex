@@ -1,3 +1,4 @@
+using Cortex.Application.Catalog;
 using Cortex.Application.Common;
 using Cortex.Application.Interfaces;
 using Cortex.Application.Subscriptions;
@@ -5,7 +6,8 @@ using Cortex.Domain.Entities;
 
 namespace Cortex.Application.Widgets;
 
-public sealed class WidgetChatService(IConversationStore store, EntitlementService entitlements, IWidgetAnswerProvider answers)
+public sealed class WidgetChatService(IConversationStore store, EntitlementService entitlements, IWidgetAnswerProvider answers,
+    IWidgetRecommendations recommendations)
 {
     private static readonly Error Missing = Error.NotFound("Conversation not found.");
     private static readonly Error Busy = Error.Conflict("Another message is being processed. Please retry.");
@@ -52,19 +54,17 @@ public sealed class WidgetChatService(IConversationStore store, EntitlementServi
             }
             var history = lines.Select(x => new ChatTurn(x.Role,
                 string.Concat(x.Content.EnumerateRunes().Take(4000)))).ToList();
-            var charge = await entitlements.TryConsumeAiAnswerAsync(organizationId, ct);
-            if (charge.IsFailure) return charge.Error;
-            try
+            return await entitlements.GenerateAiAnswerAsync<ChatReply>(organizationId, async () =>
             {
-                var answer = await answers.AnswerAsync(organizationId, question, ct, history);
+                using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                budget.CancelAfter(TimeSpan.FromSeconds(100)); // Stay inside the two-minute visitor lease.
+                var recommendation = await recommendations.TryAnswerAsync(organizationId, question, history, budget.Token, visitor.Origin);
+                if (recommendation is { IsFailure: true }) return recommendation.Error;
+                var answer = recommendation?.Value ?? new WidgetAnswer(
+                    await answers.AnswerAsync(organizationId, question, budget.Token, history));
                 return await store.AppendAsync(visitor, conversation, lines.LastOrDefault()?.Sequence ?? 0,
                     request, question, answer, CancellationToken.None);
-            }
-            catch
-            {
-                await entitlements.RefundAiAnswerAsync(organizationId, CancellationToken.None);
-                throw;
-            }
+            }, ct);
         }
         finally { await store.ReleaseAsync(visitor); }
     }

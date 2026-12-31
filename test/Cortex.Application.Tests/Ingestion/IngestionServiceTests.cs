@@ -119,6 +119,30 @@ public class IngestionServiceTests
     }
 
     [Fact]
+    public async Task ApplyResult_WorkerMissingExistingDocument_DoesNotClaimDeletion()
+    {
+        var document = _fx.HasDocument(DocumentStatus.Processing);
+
+        await Service.ApplyResultAsync(Result(document, IngestionResultKind.Failed, error: "The document no longer exists."));
+
+        Assert.Equal(DocumentStatus.Failed, document.Status);
+        Assert.Equal("The upload was saved, but the indexing service couldn't find its record. Contact support.", document.Error);
+    }
+
+    [Theory]
+    [InlineData("Indexing failed: AuthenticationError: Provided API key is invalid.")]
+    [InlineData("Indexing failed: DatabaseError: internal details")]
+    public async Task ApplyResult_IndexingError_DoesNotExposeProviderDetails(string error)
+    {
+        var document = _fx.HasDocument(DocumentStatus.Pending);
+
+        await Service.ApplyResultAsync(Result(document, IngestionResultKind.Failed, error: error));
+
+        Assert.Equal(DocumentStatus.Failed, document.Status);
+        Assert.Equal("The upload was saved, but indexing failed. Contact support.", document.Error);
+    }
+
+    [Fact]
     public async Task ApplyResult_FailedWithoutReason_UsesDefaultMessage()
     {
         var document = _fx.HasDocument(DocumentStatus.Pending);

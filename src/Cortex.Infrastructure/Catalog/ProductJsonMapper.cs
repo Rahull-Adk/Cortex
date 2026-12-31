@@ -106,7 +106,7 @@ public sealed class ProductJsonMapper(CatalogOptions options)
             Currency = currency,
             StockQuantity = quantity,
             IsAvailable = available,
-            Attributes = Attributes(item, map.Attributes),
+            Attributes = Attributes(item, map),
             Variants = variants
         };
     }
@@ -139,7 +139,7 @@ public sealed class ProductJsonMapper(CatalogOptions options)
                 Currency = variantCurrency,
                 StockQuantity = quantity,
                 IsAvailable = available,
-                Attributes = Attributes(item, mapping.Attributes)
+                Attributes = Attributes(item, mapping)
             });
         }
         return variants;
@@ -192,12 +192,24 @@ public sealed class ProductJsonMapper(CatalogOptions options)
         return value!.ToUpperInvariant();
     }
 
-    private static string Attributes(JsonElement item, Dictionary<string, string>? paths)
+    private static string Attributes(JsonElement item, OfferMapping mapping)
     {
-        if (paths == null || paths.Count == 0) return "{}";
+        // Store the default on the product so a scheduled sync also reindexes existing course feeds.
+        var defaultType = mapping switch
+        {
+            ProductMapping { EntityType: CatalogEntityType.Accommodation } => "hotel",
+            ProductMapping { EntityType: { } type } => type.ToString().ToLowerInvariant(),
+            ProductMapping { ItemsPath: "courses", DetailPath: "course" } => "course",
+            _ => null
+        };
+        if (defaultType == null && mapping.Attributes is not { Count: > 0 }) return "{}";
+
         var attributes = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (key, path) in paths)
-            if (Optional(item, path, 256) is { } value) attributes[key.ToLowerInvariant()] = value;
+        if (defaultType != null) attributes["entity_type"] = defaultType;
+        // Per-item types take precedence in mixed catalogs.
+        if (mapping.Attributes != null)
+            foreach (var (key, path) in mapping.Attributes)
+                if (Optional(item, path, 256) is { } value) attributes[key.ToLowerInvariant()] = value;
         return JsonSerializer.Serialize(attributes);
     }
 

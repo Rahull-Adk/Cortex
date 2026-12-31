@@ -35,11 +35,21 @@ public static class DependencyInjection
         services.Configure<SqsSettings>(configuration.GetSection("Sqs"));
         services.AddCatalog(configuration, environment?.IsDevelopment() == true);
 
-        services.AddHttpClient<IWidgetAnswerProvider, Widgets.WidgetAnswerProvider>(client =>
+        Action<HttpClient> ConfigureAi(string? baseUrl = null) => client =>
         {
-            client.BaseAddress = new Uri((configuration["Widget:AiBaseUrl"] ?? "http://localhost:8000").TrimEnd('/') + "/");
+            client.BaseAddress = new Uri((baseUrl ?? configuration["Widget:AiBaseUrl"] ?? "http://localhost:8000").TrimEnd('/') + "/");
             client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
-        });
+        };
+        static HttpClientHandler AiHandler() => new() { AllowAutoRedirect = false, UseCookies = false };
+        services.AddHttpClient<IWidgetAnswerProvider, Widgets.WidgetAnswerProvider>(
+                ConfigureAi(configuration["Widget:PolicyBaseUrl"]))
+            .ConfigurePrimaryHttpMessageHandler(AiHandler);
+        services.AddHttpClient<RecommendationClient>(ConfigureAi()).ConfigurePrimaryHttpMessageHandler(AiHandler);
+        services.AddHttpClient<Application.Websites.IWebsiteClient, WebsiteClient>(ConfigureAi())
+            .ConfigurePrimaryHttpMessageHandler(AiHandler);
+        services.AddScoped<IRecommendationClient>(sp => sp.GetRequiredService<RecommendationClient>());
+        services.AddScoped<RecommendationIndexer>();
+        services.AddHostedService<RecommendationWorker>();
         services.AddScoped<ConversationStore>();
         services.AddScoped<IConversationStore>(sp => sp.GetRequiredService<ConversationStore>());
         services.AddHostedService<ConversationCleanup>();

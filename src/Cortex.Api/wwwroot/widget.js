@@ -46,123 +46,145 @@
     :host {
       all: initial; position: fixed; z-index: 2147483000; pointer-events: none;
       --edge: 18px; --bottom: max(var(--edge), env(safe-area-inset-bottom, 0px));
-      bottom: var(--bottom); font: 15px/1.5 system-ui, sans-serif;
-      color: #192338; color-scheme: light; text-align: left;
+      bottom: var(--bottom); text-align: left; color-scheme: light;
+      font: 15px/1.5 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      --ink: #202522; --muted: #606961; --rule: #e3e6e1;
+      --tint: color-mix(in srgb, var(--accent) 8%, #fafbf8);
+      --deep: color-mix(in srgb, var(--accent) 50%, #101712);
+      color: var(--ink);
     }
     * { box-sizing: border-box }
     [hidden] { display: none !important }
     button, textarea { font: inherit; color: inherit; border: 0; background: transparent; padding: 0 }
     button {
-      display: grid; place-items: center; flex: none; cursor: pointer; border-radius: 50%;
-      width: 38px; height: 38px; transition: background .16s, transform .16s, box-shadow .16s;
+      display: grid; place-items: center; flex: none; cursor: pointer; border-radius: 10px;
+      width: 38px; height: 38px; transition: background .16s, color .16s;
     }
-    button:focus-visible, .log:focus-visible { outline: 2px solid currentColor; outline-offset: -4px }
-    button:enabled:active { transform: scale(.93) }
-    svg { display: block; flex: none; width: 20px; height: 20px }
+    button:focus-visible, a:focus-visible, .log:focus-visible, summary:focus-visible { outline: 2px solid currentColor; outline-offset: -3px }
+    svg { display: block; flex: none; width: 20px; height: 20px; stroke-width: 1.75 }
     .launcher {
-      position: relative; pointer-events: auto; width: 56px; height: 56px;
-      margin-left: auto; color: var(--on-accent); background: var(--accent);
-      box-shadow: 0 4px 14px #111e3933, 0 1px 3px #111e3926, inset 0 0 0 1px #0001;
-      animation: rise .28s ease-out;
+      position: relative; pointer-events: auto; width: 56px; height: 56px; border-radius: 50% 50% 12px 50%;
+      background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 16px #0a22192b, inset 0 0 0 1px #0001;
     }
-    .launcher svg { width: 27px; height: 27px; animation: turn .22s ease-out }
+    .launcher[aria-expanded=true] { border-radius: 50% }
+    .launcher svg { width: 27px; height: 27px }
     .unread::after {
       content: ""; position: absolute; width: 12px; height: 12px; top: 0; right: 0;
-      background: #ed4757; border: 2px solid white; border-radius: 50%;
+      background: #d53f32; border-radius: 50%; border: 2px solid white;
     }
     section {
       position: absolute; bottom: 70px; pointer-events: auto; display: flex; flex-direction: column;
-      width: min(380px, calc(100vw - 2 * var(--edge)));
-      height: min(560px, calc(100vh - 70px - var(--bottom) - var(--edge)));
-      height: min(560px, calc(100dvh - 70px - var(--bottom) - var(--edge)));
+      width: min(400px, calc(100vw - 2 * var(--edge)));
+      height: min(616px, calc(100vh - 70px - var(--bottom) - var(--edge)));
+      height: min(616px, calc(100dvh - 70px - var(--bottom) - var(--edge)));
       overflow: hidden; background: #fff; border-radius: 22px;
-      box-shadow: 0 18px 60px #12254a29, 0 3px 12px #12254a12, 0 0 0 1px #12254a12;
-      transition: transform .23s cubic-bezier(.2,.8,.25,1), opacity .18s;
+      box-shadow: 0 22px 65px -12px #0e201e36, 0 3px 12px #0e201e0f, 0 0 0 1px #182d2417;
+      transition: transform .2s ease-out, opacity .16s;
     }
     section[inert] {
-      transition: transform .18s ease-in, opacity .16s, visibility .18s; visibility: hidden; opacity: 0; transform: translateY(12px) scale(.965); pointer-events: none;
+      transition: transform .18s ease-in, opacity .18s, visibility .18s; visibility: hidden;
+      pointer-events: none; opacity: 0; transform: translateY(10px) scale(.98);
     }
     header {
-      display: flex; flex: none; align-items: center; gap: 5px; padding: 18px 12px;
-      color: var(--on-accent); background-color: var(--accent);
-      background-image: repeating-radial-gradient(circle at 102% -90%, transparent 0 13px, #fff2 13.5px 14px, transparent 14.5px 17px),
-        linear-gradient(110deg, transparent 35%, #ffffff14);
+      display: flex; flex: none; align-items: center; padding: 15px 12px 15px 20px;
+      border-bottom: 1px solid var(--rule); gap: 2px;
     }
-    .avatar {
-      width: 42px; height: 42px; flex: none; display: grid; place-items: center; font-weight: 700;
-      border-radius: 14px; background: #ffffff26; border: 1px solid #ffffff45; font-size: 19px;
+    .mark {
+      display: grid; place-items: center; width: 34px; height: 34px; margin-right: 9px; flex: none;
+      color: var(--on-accent); background: var(--accent); border-radius: 50% 50% 7px 50%; box-shadow: inset 0 0 0 1px #0001;
     }
-    .title { min-width: 0; flex: 1 }
-    h2 { margin: 0; font: 650 16px/1.35 system-ui,sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-    small { display: flex; align-items: center; gap: 5px; font-size: 12px; margin-top: 2px }
-    small svg { width: 14px; height: 14px }
-    header button { background: #ffffff1f }
-    .thread { position: relative; min-height: 0; flex: 1; background: #f6f8fc }
-    .log {
-      height: 100%; display: flex; flex-direction: column; gap: 15px; padding: 20px 16px;
-      overflow: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: thin;
-      scrollbar-color: #c5cbd7 transparent;
+    h2 { margin: 0; flex: 1; font: 650 17px/1.3 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      letter-spacing: -.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    header button { color: #505b54 }
+    .thread { position: relative; min-height: 0; flex: 1 }
+    .log, .archive {
+      height: 100%; padding: 22px 20px; overflow: auto; overscroll-behavior: contain;
+      overflow-anchor: none; scrollbar-width: thin; scrollbar-color: #cdd4ce transparent;
     }
-    p {
-      flex: none; align-self: flex-start; max-width: 90%; margin: 0; padding: 11px 15px;
-      border-radius: 5px 18px 18px; background: white; box-shadow: 0 1px 3px #1629490d, 0 0 0 1px #1629490a;
-      font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap;
-      animation: rise .22s ease-out;
+    .log { display: flex; flex-direction: column; gap: 20px }
+    p { flex: none; align-self: flex-start; margin: 0; max-width: 96%; line-height: 1.55;
+      overflow-wrap: anywhere; white-space: pre-wrap }
+    .visitor { max-width: 88%; align-self: flex-end; padding: 10px 15px; background: var(--accent);
+      color: var(--on-accent); border-radius: 17px 17px 4px 17px; box-shadow: inset 0 0 0 1px #0001 }
+    .welcome { margin: auto 4px; flex: none; min-width: 0 }
+    .flight { width: 152px; height: auto; margin: 0 0 22px -7px; color: var(--deep); stroke-width: 1.7 }
+    .welcome p { font: 26px/1.24 Georgia, "Times New Roman", serif; letter-spacing: -.65px; text-wrap: pretty }
+    .welcome p.long { font: inherit; letter-spacing: normal }
+    .starters { margin: 28px 0 0; list-style: none; padding: 0; border-top: 1px solid var(--rule) }
+    .starters button {
+      display: flex; justify-content: space-between; align-items: center; width: 100%; height: auto;
+      border-bottom: 1px solid var(--rule); border-radius: 0; padding: 12px 0; gap: 10px; color: var(--deep);
+      font-weight: 550; font-size: 14px; text-align: left; overflow-wrap: anywhere;
     }
-    .visitor { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-radius: 18px 5px 18px 18px }
-    .typing { display: flex; gap: 4px; padding: 17px; align-items: center }
-    .typing span { width: 6px; height: 6px; background: #65728a; border-radius: 50%; animation: bounce 1.1s infinite }
+    .starters svg { width: 17px; height: 17px; transition: transform .16s }
+    .typing { display: flex; gap: 5px; padding: 10px 0; align-items: center }
+    .typing span { width: 6px; height: 6px; background: var(--deep); border-radius: 50%; animation: bounce 1.1s infinite }
     .typing span:nth-child(2) { animation-delay: .13s }
     .typing span:nth-child(3) { animation-delay: .26s }
-    .latest {
-      border: 1px solid #d8deea; background: #f6f8fc; color: #354157;
-      animation: rise .16s ease-out;
+    .picks { flex: none; min-width: 0 }
+    h3 { font: 23px/1.25 Georgia, "Times New Roman", serif; letter-spacing: -.55px; margin: 0 0 12px }
+    .picks ol { padding: 0; margin: 0; list-style: none; border-bottom: 1px solid var(--rule) }
+    .picks li { border-top: 1px solid var(--rule); padding: 13px 0 }
+    .product { display: flex; align-items: center; gap: 13px; color: inherit; text-decoration: none }
+    .photo {
+      position: relative; flex: none; width: 78px; height: 78px; border-radius: 10px; overflow: hidden;
+      background: var(--tint); color: var(--deep); display: grid; place-items: center;
+      font: italic 30px Georgia, serif; letter-spacing: -1.5px;
     }
+    .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #f5f5f3 }
+    .info { min-width: 0; flex: 1; overflow-wrap: anywhere; line-height: 1.35 }
+    .info strong { display: block; font-size: 15px; letter-spacing: -.2px; font-weight: 650 }
+    .price { display: block; color: var(--deep); margin-top: 5px; font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 600 }
+    .product svg { width: 18px; height: 18px; color: var(--deep); transition: transform .16s }
+    .picks small, .picks details { display: block; font-size: 13px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; margin-top: 6px }
+    .picks summary { color: var(--deep); cursor: pointer; width: fit-content; padding: 4px 0; font-weight: 600; list-style: none }
+    .picks summary::-webkit-details-marker { display: none }
+    .picks summary::before { content: "+"; display: inline-block; width: 16px; font-size: 15px }
+    .picks details[open] summary::before { content: "\u2212" }
+    .latest { background: var(--tint); color: var(--deep) }
     form {
-      display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px; margin: 14px 14px 0;
-      border-radius: 20px; border: 1px solid #d8deea; transition: box-shadow .16s;
+      display: flex; flex: none; align-items: flex-end; gap: 6px; padding: 7px 7px 7px 15px; margin: 4px 16px 0;
+      border-radius: 16px; background: #f7f8f6; border: 1px solid #dde2dc; transition: border-color .16s;
     }
-    form:focus-within { border-color: #96a4b9; box-shadow: 0 0 0 3px #2739590d }
+    form:focus-within { border-color: var(--deep); background: white }
     textarea {
       flex: 1; min-width: 0; resize: none; outline: 0; height: 38px; max-height: 104px;
       padding: 8px 0; font-size: 16px; line-height: 22px; scrollbar-width: thin;
     }
-    textarea::placeholder { color: #647189 }
-    form button { background: var(--accent); color: var(--on-accent) }
-    form button:disabled { cursor: default; background: #edf0f6; color: #737e93 }
-    footer { padding: 8px 0 11px; text-align: center; font-size: 11px; color: #626e83 }
-    footer strong { font-weight: 650; color: #354157 }
+    textarea::placeholder { color: #687169 }
+    form button[type=submit] { background: var(--accent); color: var(--on-accent); border-radius: 11px }
+    form button[type=submit]:disabled { cursor: default; background: #e7eae6; color: #79827b }
+    footer { padding: 8px 0 11px; text-align: center; font-size: 11px; color: var(--muted) }
+    footer strong { font-weight: 650; color: #454f46 }
+    .archive { position: absolute; inset: 0; background: white }
+    .archive h3 { margin-bottom: 4px }
+    small { color: var(--muted); font-size: 12px; line-height: 1.45 }
+    .entry { display: flex; align-items: center; border-top: 1px solid var(--rule) }
+    .entry button:first-child, .action { display: block; height: auto; width: auto; flex: 1; padding: 13px 6px;
+      font-weight: 600; text-align: left; overflow-wrap: anywhere; font-size: 14px }
+    .entry small { display: block; margin-top: 3px; font-weight: 400 }
+    .entry button:last-child { color: var(--muted) }
+    .action { flex: none; background: var(--tint); color: var(--deep); margin: 4px auto; padding: 10px 15px; text-align: center }
+    .archive .action:first-of-type { width: 100%; background: var(--accent); color: var(--on-accent); margin: 20px 0 }
     @media (hover:hover) {
-      .launcher:hover, .latest:hover, form button:enabled:hover { transform: translateY(-2px); box-shadow: 0 5px 18px #14265133 }
-      header button:hover { background: #ffffff36 }
+      .launcher:hover, form button[type=submit]:enabled:hover { filter: brightness(.93) }
+      header button:hover, .entry button:hover { background: var(--tint); color: var(--deep) }
+      a.product:hover strong, .action:hover { text-decoration: underline; text-underline-offset: 3px }
+      a.product:hover svg, .starters button:hover svg { transform: translate(2px, -2px) }
     }
     @media (max-width: 480px), (max-height: 470px) {
       :host { --edge: 10px }
-      section { bottom: 0; height: min(620px, calc(100dvh - var(--bottom) - var(--edge))); border-radius: 18px }
+      section { bottom: 0; height: min(660px, calc(100dvh - var(--bottom) - var(--edge))); border-radius: 18px }
       section:not([inert]) + .launcher { visibility: hidden; pointer-events: none }
     }
     .compact header { padding: 6px 12px }
     .compact form { margin: 6px }
     .compact footer { display: none }
     .compact textarea { max-height: 60px }
-
-    .avatar { margin-right: 5px }
-    .archive { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain;
-      background: #f6f8fc; padding: 14px; animation: rise .2s ease-out }
-    .archive h3 { margin: 4px 0 12px; font-size: 16px }
-    .entry { display: flex; align-items: center; margin: 8px 0; background: white; border: 1px solid #dee4ef; border-radius: 14px; padding-right: 5px }
-    .entry button:first-child, .action { display: block; height: auto; width: auto; flex: 1; padding: 12px;
-      font-weight: 600; text-align: left; overflow-wrap: anywhere; border-radius: 12px; font-size: 14px }
-    .entry small { color: #617089; font-weight: 400 }
-    .entry button:hover, .action:hover { background: #e2e8f5 }
-    .action { flex: none; background: #edf1fa; margin: 6px auto; text-align: center }
-    .archive .action:first-of-type { width: 100%; background: var(--accent); color: var(--on-accent) }
-    @media (max-width: 355px) { .avatar { display: none } }
-    @keyframes rise { from { opacity: 0; transform: translateY(6px) } }
-    @keyframes turn { from { opacity: 0; transform: rotate(-25deg) scale(.8) } }
+    .compact .flight { display: none }
     @keyframes bounce { 0%, 65%, 100% { transform: none; opacity: .5 } 30% { transform: translateY(-4px); opacity: 1 } }
     @media (prefers-reduced-motion: reduce) {
-      *, section[inert], .typing span, .launcher svg, .launcher, .latest { animation: none; transition: none }
+      *, section[inert], .typing span, .starters svg, .product svg { animation: none; transition: none }
     }
   `;
   root.append(style);
@@ -205,22 +227,17 @@
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", config.name);
   const header = element("header", panel);
-  const avatar = element("span", header, Array.from(config.name)[0]?.toUpperCase());
-  avatar.className = "avatar";
-  avatar.setAttribute("aria-hidden", "true");
-  const title = element("div", header);
-  title.className = "title";
-  element("h2", title, config.name);
-  const subtitle = element("small", title);
-  icon(subtitle, null, "M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6");
-  subtitle.append("AI assistant");
+  const mark = element("span", header);
+  mark.className = "mark";
+  const chat = "M4 17V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 3v-3a3 3 0 0 1-3-3M8 9h8m-8 4h5";
+  icon(mark, null, chat);
+  element("h2", header, config.name).title = config.name;
   const historyButton = element("button", header);
   const newButton = element("button", header);
-  icon(newButton, "New chat", "M12 5v14M5 12h14");
+  icon(newButton, "New chat", "M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M17.5 3.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z");
   newButton.title = "New chat";
   const close = element("button", header);
   const chevron = "M6 9l6 6 6-6";
-  const chat = "M21 11.5a9 9 0 0 1-13.3 8L3 21l1.5-4.7A9 9 0 1 1 21 11.5zM8 12q4 4 8 0";
   icon(close, "Minimize chat", chevron);
 
   const thread = element("div", panel);
@@ -230,7 +247,126 @@
   log.tabIndex = 0;
   log.setAttribute("role", "log");
   log.setAttribute("aria-label", "Conversation");
-  element("p", log, config.greeting);
+  function welcome() {
+    const intro = element("div", log);
+    intro.className = "welcome";
+    const art = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    art.setAttribute("class", "flight");
+    art.setAttribute("aria-hidden", "true");
+    art.setAttribute("viewBox", "0 0 156 72");
+    art.setAttribute("stroke", "currentColor");
+    art.setAttribute("stroke-linejoin", "round");
+    art.setAttribute("stroke-linecap", "round");
+    function line(d, fill = "none") {
+      const path = document.createElementNS(art.namespaceURI, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("fill", fill);
+      art.append(path);
+      return path;
+    }
+    line("M4 57C30 77 72 52 53 38C33 23 24 85 89 45").setAttribute("stroke-dasharray", "4 5");
+    line("M80 29L148 5L126 60L104 41L95 54L96 36Z", "var(--tint)");
+    line("M96 36L148 5L104 41L95 54Z", "var(--accent)");
+    line("M104 41L126 60M63 11L70 19M82 6L81 14M130 63L141 57");
+    intro.append(art);
+    const greeting = element("p", intro, config.greeting);
+    if (config.greeting.length > 150) greeting.className = "long";
+    const starters = element("ul", intro);
+    starters.className = "starters";
+    starters.setAttribute("aria-label", "Start a question");
+    for (const lead of ["I\u2019m looking for", "Can you help me compare"]) {
+      const button = element("button", element("li", starters), lead + "\u2026");
+      icon(element("span", button), null, "M5 19 19 5M5 5h14v14");
+      button.onclick = () => {
+        if (!input.value.trim()) input.value = lead + " ";
+        input.focus({ preventScroll: true });
+        updateComposer();
+      };
+    }
+  }
+
+  function webUrl(value) {
+    if (typeof value !== "string") return null;
+    try {
+      const url = new URL(value);
+      return /^(https?:)$/.test(url.protocol) && !url.username && !url.password ? url.href : null;
+    } catch { return null; }
+  }
+
+  // Only upgrade the numbered, blank-line-separated format used by older Cortex replies.
+  function legacyOffers(text) {
+    if (!text.startsWith("1. ")) return null;
+    const entries = text.split("\n\n");
+    if (entries.length > 3) return null;
+    const offers = [];
+    for (const [i, entry] of entries.entries()) {
+      const lines = entry.split("\n");
+      const title = lines.shift();
+      const link = lines.pop();
+      if (!title.startsWith((i + 1) + ". ") || !webUrl(link) || /\s/.test(link)) return null;
+      const stale = title.endsWith(" (price and availability may have changed)");
+      const label = title.slice(3).replace(/ \(price and availability may have changed\)$/, "");
+      const price = label.match(/ \u2014 (\d+(?:\.\d+)?)(?: ([A-Z]{3}))?$/);
+      if (!label || (price && !price.index)) return null;
+      offers.push({ name: price ? label.slice(0, price.index) : label, url: link, stale,
+        price: price ? Number(price[1]) : null, currency: price?.[2], explanation: lines.join("\n") });
+    }
+    return offers;
+  }
+
+  function formatPrice(price, currency) {
+    const money = /^[A-Z]{3}$/.test(currency) ? { style: "currency", currency } : {};
+    const value = new Intl.NumberFormat(undefined, { ...money, minimumFractionDigits: 0,
+      maximumFractionDigits: 4 }).format(price);
+    return money.currency || !currency ? value : value + " " + currency;
+  }
+
+  function renderAnswer(parent, text, recommendations) {
+    const offers = recommendations ?? legacyOffers(text);
+    if (!offers?.length) return element("p", parent, text);
+    const group = element("div", parent);
+    group.className = "picks";
+    element("h3", group, offers.length === 1 ? "A match for you" : "Recommended for you");
+    const list = element("ol", group);
+    for (const [i, item] of offers.entries()) {
+      const row = element("li", list);
+      const href = webUrl(item.url);
+      const card = element(href ? "a" : "div", row);
+      card.className = "product";
+      if (href) {
+        card.href = href;
+        card.target = "_blank";
+        card.rel = "noopener noreferrer";
+      }
+      const photo = element("span", card, String(i + 1).padStart(2, "0"));
+      photo.className = "photo";
+      photo.setAttribute("aria-hidden", "true");
+      const source = webUrl(item.imageUrl);
+      if (source) {
+        const image = element("img", photo);
+        image.alt = "";
+        image.loading = "lazy";
+        image.referrerPolicy = "no-referrer";
+        image.onerror = () => image.remove();
+        image.src = source;
+      }
+      const info = element("span", card);
+      info.className = "info";
+      element("strong", info, item.name);
+      if (Number.isFinite(item.price))
+        element("span", info, formatPrice(item.price, item.currency)).className = "price";
+      if (href) icon(element("span", card), null, "M5 19 19 5M5 5h14v14");
+      if (item.stale) element("small", row, "Price and availability may have changed.");
+      if (item.explanation?.trim()) {
+        const why = element("details", row);
+        element("summary", why, "Why this match?");
+        element("span", why, item.explanation);
+        why.ontoggle = updatePosition;
+      }
+    }
+    return group;
+  }
+
   const form = element("form", panel);
   const input = element("textarea", form);
   input.rows = 1;
@@ -245,9 +381,10 @@
   latest.hidden = true;
   icon(latest, "Jump to latest message", "M12 4v16m-7-7 7 7 7-7");
   const send = element("button", form);
+  send.type = "submit";
   send.disabled = true;
   icon(send, "Send", "M12 20V4m-7 7 7-7 7 7");
-  const footer = element("footer", panel, "Powered by ");
+  const footer = element("footer", panel, "AI assistant by ");
   element("strong", footer, "Cortex");
   const launcher = element("button", root);
   icon(launcher, "Open chat", chat);
@@ -354,7 +491,6 @@
     historyButton.title = browsing ? "Back to chat" : "Conversation history";
     icon(historyButton, historyButton.title, browsing ? "M20 12H4m7-7-7 7 7 7" :
       "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2");
-    pending = false;
     input.disabled = false;
     input.value = "";
     updateComposer();
@@ -368,7 +504,7 @@
     changeView(false);
     select(null);
     log.replaceChildren();
-    element("p", log, config.greeting);
+    welcome();
     log.scrollTop = 0;
     updatePosition();
     input.focus({ preventScroll: true });
@@ -444,8 +580,8 @@
       });
       else element("p", fragment, config.greeting);
       for (const line of page.items) {
-        const bubble = element("p", fragment, line.content);
-        if (line.role === "user") bubble.className = "visitor";
+        if (line.role === "user") element("p", fragment, line.content).className = "visitor";
+        else renderAnswer(fragment, line.content, line.recommendations);
       }
       log.prepend(fragment);
       if (before) log.scrollTop += log.scrollHeight - oldHeight;
@@ -467,10 +603,12 @@
   newButton.onclick = newChat;
   changeView(false);
   if (active) restore(active);
+  else welcome();
   function updateComposer() {
     input.style.height = "";
     input.style.height = input.scrollHeight + "px";
     send.disabled = pending || !input.value.trim();
+    send.title = pending ? "Waiting for the previous reply" : "Send";
   }
   input.oninput = updateComposer;
   input.onkeydown = event => {
@@ -484,6 +622,10 @@
     const question = input.value.trim();
     if (!question || pending || input.disabled) return;
     input.value = "";
+    if (log.querySelector(".welcome")) {
+      log.replaceChildren();
+      element("p", log, config.greeting);
+    }
     const bubble = element("p", log, question);
     bubble.className = "visitor";
     await transmit({ question, conversationId: active, requestId: crypto.randomUUID() }, bubble);
@@ -501,21 +643,18 @@
 
     const stamp = view;
     const { question } = body;
-    let answer;
+    let result;
     try {
-      const result = await request("messages", body);
+      result = await request("messages", body);
       if (stamp !== view) {
         if (!archive.hidden) browse();
         else if (active === result.conversationId) restore(active);
         return;
       }
       select(result.conversationId);
-      answer = result.answer;
     } catch (err) {
       if (stamp !== view) return;
       typing.remove();
-      pending = false;
-      updateComposer();
       if (err.status === 404) {
         newChat();
         input.value = question;
@@ -534,13 +673,15 @@
       });
       if (following) toBottom();
       return;
+    } finally {
+      // The server serializes writes per visitor, including across chat switches.
+      pending = false;
+      updateComposer();
     }
-    pending = false;
-    send.disabled = !input.value.trim();
     // Measure before replacing the dots so a reader browsing history stays put.
     updatePosition();
     typing.remove();
-    const reply = element("p", log, answer);
+    const reply = renderAnswer(log, result.answer, result.recommendations);
     if (following) {
       // A tall answer should start at its first line. Short answers fit at the bottom.
       log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, reply.offsetTop - 12);

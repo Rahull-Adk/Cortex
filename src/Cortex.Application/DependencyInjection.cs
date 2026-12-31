@@ -24,6 +24,9 @@ public static class DependencyInjection
         services.AddScoped<CatalogIntegrationService>();
         services.AddScoped<CatalogSyncService>();
         services.AddScoped<CatalogProductService>();
+        services.AddScoped<CatalogRecommendationService>();
+        services.AddScoped<Websites.WebsiteService>();
+        services.AddScoped<IWidgetRecommendations>(sp => sp.GetRequiredService<CatalogRecommendationService>());
         services.AddScoped<OrganizationService>();
         services.AddScoped<MemberService>();
         services.AddScoped<InvitationService>();

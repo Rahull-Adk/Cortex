@@ -1,4 +1,5 @@
 using Cortex.Domain.Entities;
+using Cortex.Application.Interfaces;
 using Cortex.Infrastructure.Persistence;
 using Cortex.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -32,9 +33,16 @@ public sealed class ConversationStoreTests
         var concurrent = new ConversationStore(other, clock);
         Assert.False(await concurrent.AcquireAsync((await concurrent.ResolveAsync(widget.Id, origin, "hash", false, ct))!, ct));
         var request = Guid.NewGuid();
-        var first = await store.AppendAsync(visitor, null, 0, request, "What time?", "Noon", ct);
+        var offer = new ChatRecommendation("Lunch", 10, "USD", "https://store.test/lunch", "https://store.test/lunch.jpg");
+        var first = await store.AppendAsync(visitor, null, 0, request, "What time?", new("Noon", [offer]), ct);
         await store.ReleaseAsync(visitor);
-        Assert.Equal(first, await store.ReplayAsync(visitor.Id, request, ct));
+        var replay = await store.ReplayAsync(visitor.Id, request, ct);
+        Assert.Equal(first.MessageId, replay!.MessageId);
+        Assert.Equal(first.Answer, replay.Answer);
+        Assert.Equal(offer, Assert.Single(replay.Recommendations!));
+        var lines = (await store.LinesAsync(first.ConversationId, null, 2, ct)).Items;
+        Assert.Null(lines[0].Recommendations);
+        Assert.Equal(offer, Assert.Single(lines[1].Recommendations!));
         Assert.Null(await store.ReplayAsync(Guid.NewGuid(), request, ct));
         Assert.Null(await store.FindAsync(Guid.NewGuid(), first.ConversationId, ct));
         Assert.False(await store.DeleteAsync(Guid.NewGuid(), first.ConversationId, ct));
@@ -43,7 +51,7 @@ public sealed class ConversationStoreTests
         for (int i = 1; i <= 25; i++)
         {
             Assert.True(await store.AcquireAsync(visitor, ct));
-            await store.AppendAsync(visitor, chat, 2*i, Guid.NewGuid(), $"Q{i}", $"A{i}", ct);
+            await store.AppendAsync(visitor, chat, 2*i, Guid.NewGuid(), $"Q{i}", new($"A{i}"), ct);
             await store.ReleaseAsync(visitor);
         }
         var page = await store.LinesAsync(chat.Id, null, 50, ct);
@@ -53,7 +61,7 @@ public sealed class ConversationStoreTests
         for (int i = 0; i < 20; i++)
         {
             Assert.True(await store.AcquireAsync(visitor, ct));
-            await store.AppendAsync(visitor, null, 0, Guid.NewGuid(), "Question", "Answer", ct);
+            await store.AppendAsync(visitor, null, 0, Guid.NewGuid(), "Question", new("Answer"), ct);
             await store.ReleaseAsync(visitor);
         }
         var recent = await store.ListAsync(visitor.Id, null, ct);
