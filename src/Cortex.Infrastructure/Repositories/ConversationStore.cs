@@ -81,18 +81,30 @@ public sealed class ConversationStore(CortexDbContext db, TimeProvider clock) : 
         var items = await db.Set<WidgetMessage>().Where(x => x.ConversationId == conversation &&
                 (before == null || x.Sequence < before))
             .OrderByDescending(x => x.Sequence).Take(count + 1)
-            .Select(x => new ChatLine(x.Id, x.Role, x.Content, x.Sequence, x.CreatedAt)).ToListAsync(ct);
+            .Select(x => new ChatLine(x.Id, x.Role, x.Content, x.Sequence, x.CreatedAt, null)).ToListAsync(ct);
+        for (var i = 0; i < Math.Min(count, items.Count); i++)
+        {
+            var line = items[i];
+            if (line.Role != "assistant") continue;
+            var answer = StoredWidgetAnswer.Read(line.Content);
+            items[i] = line with { Content = answer.Text, Recommendations = answer.Recommendations };
+        }
         return new(items.Take(count).Reverse().ToList(), items.Count > count ? items[count-1].Sequence.ToString() : null);
     }
 
-    public Task<ChatReply?> ReplayAsync(Guid visitor, Guid request, CancellationToken ct) =>
-        (from c in Active(visitor)
+    public async Task<ChatReply?> ReplayAsync(Guid visitor, Guid request, CancellationToken ct)
+    {
+        var row = await (from c in Active(visitor)
          join m in db.Set<WidgetMessage>() on c.Id equals m.ConversationId
          where m.RequestId == request && m.Role == "assistant"
-         select new ChatReply(c.Id, m.Id, m.Content)).SingleOrDefaultAsync(ct);
+         select new { m.ConversationId, m.Id, m.Content }).SingleOrDefaultAsync(ct);
+        if (row == null) return null;
+        var answer = StoredWidgetAnswer.Read(row.Content);
+        return new(row.ConversationId, row.Id, answer.Text, answer.Recommendations);
+    }
 
     public async Task<ChatReply> AppendAsync(WidgetVisitor visitor, WidgetConversation? conversation,
-        int sequence, Guid request, string question, string answer, CancellationToken ct)
+        int sequence, Guid request, string question, WidgetAnswer answer, CancellationToken ct)
     {
         var now = Now;
         if (conversation == null)
@@ -108,13 +120,13 @@ public sealed class ConversationStore(CortexDbContext db, TimeProvider clock) : 
             CreatedAt = now, Sequence = ++sequence
         };
         var user = Line("user", question);
-        var reply = Line("assistant", answer);
+        var reply = Line("assistant", StoredWidgetAnswer.Write(answer));
         db.AddRange(user, reply);
         // The lease concurrency token fences stale workers in the same transaction as both messages.
         visitor.LeaseId = null;
         visitor.LeaseUntil = null;
         await db.SaveChangesAsync(ct);
-        return new(conversation.Id, reply.Id, answer);
+        return new(conversation.Id, reply.Id, answer.Text, answer.Recommendations);
     }
 
     public async Task<bool> DeleteAsync(Guid visitor, Guid conversation, CancellationToken ct) =>

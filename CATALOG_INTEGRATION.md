@@ -6,6 +6,8 @@ Cortex connects one REST API or JSON feed per organization. It imports a searcha
 - [Connect a merchant](#connect-a-merchant)
 - [Map products and variants](#map-products-and-variants)
 - [Call the API](#call-the-api)
+- [Product recommendations](#product-recommendations)
+- [Website recommendations](#website-recommendations)
 - [Understand synchronization](#understand-synchronization)
 - [Deploy and protect credentials](#deploy-and-protect-credentials)
 
@@ -152,6 +154,7 @@ Paths are case-sensitive. Use dots for object properties and non-negative, zero-
 | Field | Meaning |
 | --- | --- |
 | `itemsPath` / `detailPath` | The collection array and single product object respectively. Omit the path or use an empty string for the root. |
+| `entityType` | Optional catalog default for recommendations. Choose `Product`, `Course`, `Service`, `Accommodation`, `Restaurant`, `Membership`, `Article`, `Event`, `Person` or `Other`. This is a fixed value. For example, set `mapping.entityType` to `Course` for a course catalog. |
 | `externalId`, `name`, `productUrl` | Required per product. Defaults are `id`, `name`, `url`. Use a unique, stable string or numeric ID and map an absolute HTTP or HTTPS product URL. If the feed omits URLs, set `productUrl` to a storefront path such as `/courses/{id}`. Cortex prepends the configured base origin and inserts the URL-encoded mapped product ID. |
 | `price`, `currency`, `defaultCurrency` | Nonnegative number or invariant numeric string with up to four decimal places. Provide a three-letter currency or default. At least one usable product or variant offer is required. |
 | `stockQuantity`, `isAvailable` | Map a nonnegative quantity or a Boolean flag. Zero quantity means unavailable. Missing inventory stays null. |
@@ -180,6 +183,7 @@ All paths are relative to `/api/organizations/{organizationId}/catalog`. Sign in
 | `GET /products/{id}` | 200 with a stored product and its variants. All members. |
 | `GET /products/{id}/live` | 200 with the merchant product or an explicitly stale stored fallback. |
 | `POST /products/verify` | 200 with one result per input item, in input order. |
+| `POST /products/recommendations` | 200 with ranked offers. Owner or Admin with a paid AI allowance. |
 | `GET /products/live-search` | 200 with `items`, mapping `errors`, `nextPage` and `nextCursor`. |
 
 ### Local and live search
@@ -228,6 +232,58 @@ Failures use the existing `application/problem+json` format. Check `detail`, opt
 | 429 | The merchant is rate limiting. The client observes `Retry-After` and avoids retrying before the delay expires. |
 | 502 | The merchant could not be reached or returned malformed, oversized or incomplete data. |
 | 503 | Check the credential protection key ring and certificate. |
+
+## Product recommendations
+
+The backend uses the AI service's intent classifier and recommendation API. A complete catalog sync queues indexing in PostgreSQL. The API runs the index worker automatically. The widget messages endpoint returns structured product previews alongside the plain-text answer.
+
+### Deployment and verification
+
+1. Deploy AI infrastructure with `POST /api/v1/intent/classify`, `POST /api/v1/recommendations/ingest`, `POST /api/v1/recommendations/query` and `POST /policy/stream`. Use persistent recommendation storage shared across AI instances. Keep these routes private. Set `Widget__AiBaseUrl` to the trusted service root, for example `http://localhost:8000` when both processes run on the host.
+2. Apply `AddCatalogRecommendationIndexes` with `dotnet ef database update --project src/Cortex.Infrastructure` against the intended backend database before starting the updated API. The migration queues existing enabled catalogs with a successful sync under their current settings. No AI tables are managed by EF.
+3. Connect a catalog or run `POST /sync` to rebuild an index. Check `GET /sync/status` for `recommendationsReady: true`. The flag indicates a published index for this configuration, including an empty catalog. It stays true while a replacement builds. If the AI store is reset, run a manual sync to repopulate it.
+4. Sign in as an Owner or Admin on a paid plan. In Scalar, try the following request with the shoe simulator.
+
+```http
+POST /api/organizations/{organizationId}/catalog/products/recommendations
+Content-Type: application/json
+
+{"query":"Recommend running shoes under 150 USD","count":3}
+```
+
+The query accepts 1–1,000 characters. Count defaults to 3 and accepts 1–5. The response contains `items` in rank order and a `message` for no matches. Each offer carries the Cortex product ID, optional variant ID, name, price, currency, product and image URLs, availability, freshness and sync or verification timestamps. The backend resolves these fields from active, owned catalog records. When a detail endpoint is configured it verifies the products with the merchant and marks fallback data stale. Live prices can differ from the indexed prices used for ranking. Known unavailable offers are omitted.
+
+5. Ask the same question in an allowed widget session. The backend classifies the question with recent history and sends product requests to the index. The widget shows up to three linked offers with prices and images when available. Policy questions keep their conversation history. With no enabled merchant catalog, the widget checks for an indexed website. During classifier outages it uses the document answer service.
+
+Each successful preview or widget answer, including an empty match, consumes one AI answer. Failed generation refunds the reservation. Retrying a saved widget request ID replays the answer without charging again. HTTP 402 indicates a subscription or quota problem. A recommendation request returns HTTP 503 while its first index is pending or the ranking service is unavailable.
+
+### Index behavior
+
+The worker sends a server-selected tenant header and a separate `website_id` per index build. It sends only mapped catalog data and internal product IDs. Merchant credentials and connection settings stay in Cortex. It indexes one available offer per product, choosing the lowest price in the product currency when variants exist, or the first available variant currency if needed. Unknown inventory is allowed. Mapped variant attributes override product attributes. The AI service may merge duplicates and filter navigation labels.
+
+For mixed catalogs, map the `entity_type` attribute to a source field. The selected variant's type takes precedence, followed by the product's type and then `mapping.entityType`. Without any of these, the exact pair `itemsPath: "courses"` and `detailPath: "course"` defaults to `course`. Other feeds default to `product`. The AI service calls accommodation `hotel`. A complete sync applies type changes and queues a new index. You can use **Sync now** to refresh an existing connection.
+
+The worker polls every ten seconds. It loads batches of 200 products into a new index and publishes it after all batches succeed. Failed calls become eligible for retry after a three-minute lease. Failed or partial merchant syncs do not request a replacement. Unchanged scheduled syncs reuse the index. Configuration changes immediately stop queries against the old version. Superseded, disabled and disconnected indexes are cleared asynchronously with a scoped empty ingest and `prune_missing` enabled. Keep the worker running until cleanup completes.
+
+## Website recommendations
+
+Use the **Websites** group in Scalar to connect a public site without a merchant API. The AI deployment must support `/api/v1/websites`, `/api/v1/jobs`, `/documents`, intent classification and recommendation queries. The AI service owns the website index and job records. The backend supplies the authenticated organization ID and verifies site ownership before querying.
+
+Routes below start at `/api/organizations/{organizationId}/websites`. All active members can read status. Owners and Admins can submit, refresh, cancel and preview. Ingestion and refresh require a paid subscription. A completed preview consumes one AI answer.
+
+| Method and path | Use |
+| --- | --- |
+| `POST /ingest` | Send `{"url":"https://shop.example/"}` with your own public HTTPS URL. Omit credentials, query and fragment. HTTP 202 returns `websiteId`, `jobId` and `status`. |
+| `GET` | List this organization's sites, URLs and states. |
+| `GET /jobs/{jobId}` | Check the current job state. |
+| `POST /jobs/{jobId}/cancel` | Request cancellation. |
+| `GET /{websiteId}/status` | Check `recommendationsReady`, `policyReady` and indexed counts independently. |
+| `POST /{websiteId}/refresh` | Start an incremental refresh. |
+| `POST /{websiteId}/recommendations` | Send `{"query":"Recommend a beginner course","count":3}`. HTTP 409 means the site has no ready recommendation index. |
+
+Website results contain ranked names, types, explanations, source and image links and prices when available. These are indexed observations. Only merchant catalogs support live price and inventory verification.
+
+An enabled merchant catalog takes priority for widget recommendations. Otherwise the widget uses the organization's only website, or the website matching its allowed origin when several sites exist. Without a unique match it uses the policy answer service. Policy retrieval can draw on both uploaded documents and indexed website pages in the organization. Visitors cannot select an organization or website ID.
 
 ## Understand synchronization
 

@@ -33,6 +33,24 @@ public class WidgetAnswerTests
         await Assert.ThrowsAsync<HttpRequestException>(() => ReadAnswerAsync(events));
     }
 
+    [Theory]
+    [InlineData(null, "https://ai.example/")]
+    [InlineData("http://127.0.0.1:8000/", "http://127.0.0.1:8000/")]
+    public void PolicyEndpointCanFollowTheDocumentWorkerWithoutMovingCatalogClients(string? policyUrl, string expected)
+    {
+        var services = new ServiceCollection();
+        services.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Widget:AiBaseUrl"] = "https://ai.example",
+            ["Widget:PolicyBaseUrl"] = policyUrl
+        }).Build());
+        using var provider = services.BuildServiceProvider();
+        var clients = provider.GetRequiredService<IHttpClientFactory>();
+        Assert.Equal(new Uri(expected), clients.CreateClient(nameof(IWidgetAnswerProvider)).BaseAddress);
+        Assert.Equal(new Uri("https://ai.example/"), clients.CreateClient("RecommendationClient").BaseAddress);
+        Assert.Equal(new Uri("https://ai.example/"), clients.CreateClient("IWebsiteClient").BaseAddress);
+    }
+
     [Fact]
     public async Task PostsOrderedHistorySeparateFromCurrentQuestion()
     {

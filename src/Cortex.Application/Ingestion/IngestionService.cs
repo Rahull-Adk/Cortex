@@ -138,7 +138,7 @@ public class IngestionService
         return stuck.Count;
     }
 
-    private static bool TryApply(Document document, IngestionResult result)
+    private bool TryApply(Document document, IngestionResult result)
     {
         switch (result.Kind, document.Status)
         {
@@ -149,10 +149,32 @@ public class IngestionService
                 document.MarkReady(result.ChunkCount ?? 0);
                 return true;
             case (IngestionResultKind.Failed, DocumentStatus.Pending or DocumentStatus.Processing):
-                document.MarkAsFailed(string.IsNullOrWhiteSpace(result.Error) ? DefaultFailureMessage : result.Error);
+                document.MarkAsFailed(FailureMessage(document, result.Error));
                 return true;
             default:
                 return false;
         }
+    }
+
+    private string FailureMessage(Document document, string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error)) return DefaultFailureMessage;
+
+        // A real deletion already took the missing-document path in ApplyResultAsync.
+        if (error == "The document no longer exists.")
+        {
+            _logger.WorkerMissingDocument(document.OrganizationId, document.Id);
+            return "The upload was saved, but the indexing service couldn't find its record. Contact support.";
+        }
+
+        // The worker can include raw provider diagnostics in an indexing failure.
+        if (error.StartsWith("Indexing failed:", StringComparison.Ordinal))
+        {
+            if (error.StartsWith("Indexing failed: AuthenticationError:", StringComparison.Ordinal))
+                _logger.IndexingAuthenticationFailed(document.OrganizationId, document.Id);
+            return "The upload was saved, but indexing failed. Contact support.";
+        }
+
+        return error;
     }
 }

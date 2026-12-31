@@ -60,6 +60,24 @@ public class EntitlementService
         return _usage.ReleaseStorageAsync(organizationId, bytes, ct);
     }
 
+    internal async Task<Result<T>> GenerateAiAnswerAsync<T>(Guid organizationId, Func<Task<Result<T>>> generate,
+        CancellationToken ct)
+    {
+        var charge = await TryConsumeAiAnswerAsync(organizationId, ct);
+        if (charge.IsFailure) return charge.Error;
+        var completed = false;
+        try
+        {
+            var result = await generate();
+            completed = result.IsSuccess;
+            return result;
+        }
+        finally
+        {
+            if (!completed) await RefundAiAnswerAsync(organizationId, CancellationToken.None);
+        }
+    }
+
     // Reserve before generating, then call RefundAiAnswerAsync if no answer was completed.
     public async Task<Result> TryConsumeAiAnswerAsync(Guid organizationId, CancellationToken ct = default)
     {

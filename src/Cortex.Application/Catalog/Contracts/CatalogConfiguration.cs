@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Cortex.Domain.Entities;
 using Cortex.Domain.Enums;
 
@@ -51,6 +52,8 @@ public sealed record VariantMapping : OfferMapping
 
 public sealed record ProductMapping : OfferMapping
 {
+    [JsonConverter(typeof(JsonStringEnumConverter<CatalogEntityType>))]
+    public CatalogEntityType? EntityType { get; init; }
     public string? ItemsPath { get; init; }
     public string? DetailPath { get; init; }
     public string Name { get; init; } = "name";

@@ -1167,6 +1167,51 @@ namespace Cortex.Infrastructure.Migrations
                     b.ToTable("widget_visitors", (string)null);
                 });
 
+            modelBuilder.Entity("Cortex.Infrastructure.Catalog.RecommendationIndex", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConfigurationVersion")
+                        .HasColumnType("uuid")
+                        .HasColumnName("configuration_version");
+
+                    b.Property<Guid>("IntegrationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("integration_id");
+
+                    b.Property<Guid?>("LeaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_id");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<bool>("Ready")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ready");
+
+                    b.Property<bool>("Retired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("retired");
+
+                    b.Property<DateTime>("RetryAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retry_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IntegrationId")
+                        .IsUnique()
+                        .HasFilter("ready AND NOT retired");
+
+                    b.HasIndex("RetryAt");
+
+                    b.ToTable("catalog_recommendation_indexes", (string)null);
+                });
+
             modelBuilder.Entity("Cortex.Domain.Entities.AiUsagePeriod", b =>
                 {
                     b.HasOne("Cortex.Domain.Entities.Organization", null)

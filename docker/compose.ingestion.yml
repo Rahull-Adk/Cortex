@@ -1,0 +1,37 @@
+name: cortex-local-ingestion
+
+# For a host API and host PostgreSQL. Only S3 and the model providers are external.
+services:
+  elasticmq:
+    image: softwaremill/elasticmq-native:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9324:9324"
+    volumes:
+      - ./elasticmq.conf:/opt/elasticmq.conf:ro
+
+  documents:
+    image: ${CORTEX_AI_IMAGE:-cortex-ai-infra-rag-service:latest}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      - elasticmq
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      Host: ${CORTEX_LOCAL_DB:?Set CORTEX_LOCAL_DB to the API database as seen from Docker}
+      AWS_ENDPOINT_URL_SQS: http://elasticmq:9324
+      Sqs__JobsQueueUrl: http://elasticmq:9324/000000000000/cortex-ingestion-jobs
+      Sqs__ResultsQueueUrl: http://elasticmq:9324/000000000000/cortex-ingestion-results
+      Sqs__AccessKeyId: local
+      Sqs__SecretAccessKey: local
+      Sqs__Region: us-east-1
+      S3__BucketName: ${S3__BucketName:?Set S3__BucketName}
+      S3__Region: ${S3__Region:?Set S3__Region}
+      S3__AccessKeyId: ${S3__AccessKeyId:?Set S3__AccessKeyId}
+      S3__SecretAccessKey: ${S3__SecretAccessKey:?Set S3__SecretAccessKey}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:?Set VOYAGE_API_KEY}
+      VOYAGE_MODEL: ${VOYAGE_MODEL:-voyage-4}
+      EMBED_DIM: ${EMBED_DIM:-512}
+      GROQ_API_KEY: ${GROQ_API_KEY:?Set GROQ_API_KEY}
+      GROQ_LLM_MODEL: ${GROQ_LLM_MODEL:-openai/gpt-oss-20b}

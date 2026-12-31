@@ -81,6 +81,13 @@ public sealed class CatalogProductService(ICatalogRepository repository, Organiz
         var validation = await verifyValidator.ValidateAsync(request, ct);
         if (!validation.IsValid) return Error.Validation(validation.Errors[0].ErrorMessage);
 
+        return await VerifyAsync(integration, request, ct);
+    }
+
+    internal async Task<Result<IReadOnlyList<CatalogVerification>>> VerifyAsync(CatalogIntegration integration,
+        VerifyCatalogRequest request, CancellationToken ct)
+    {
+
         var ids = request.Items.Select(i => i.ProductId).Distinct().ToArray();
         var stored = (await repository.FindProductsAsync(integration.Id, ids, ct)).ToDictionary(p => p.Id);
         bool Owned(VerifyCatalogItem item) => stored.TryGetValue(item.ProductId, out var p) &&
@@ -132,7 +139,7 @@ public sealed class CatalogProductService(ICatalogRepository repository, Organiz
         return integration;
     }
 
-    private CatalogProductDto Stored(CatalogIntegration integration, CatalogProduct product)
+    internal CatalogProductDto Stored(CatalogIntegration integration, CatalogProduct product)
     {
         var stale = !integration.IsEnabled || integration.LastSuccessfulSyncAt != product.LastSyncedAt ||
             product.LastSyncedAt < integration.UpdatedAt ||

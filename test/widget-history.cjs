@@ -20,6 +20,13 @@ async function scenario(browser, mobile) {
     };
   });
   const chats = new Map();
+  const recommendations = [
+    { name: "Trail running essentials", price: 95, currency: "USD", url: "https://shop.test/trail",
+      imageUrl: "https://shop.test/trail.svg", explanation: "Built for uneven terrain." },
+    { name: "Everyday strength", price: 0, currency: "USD", url: "https://shop.test/strength",
+      imageUrl: "https://shop.test/missing.jpg", stale: true },
+    { name: "Mobility & recovery", url: "javascript:alert(1)", imageUrl: "data:text/html,invalid" }
+  ];
   let sessions = 0, expire = false, fail = false, previous, release;
   await page.route("**/*", async route => {
     const req = route.request();
@@ -31,6 +38,9 @@ async function scenario(browser, mobile) {
     if (path === "/") return route.fulfill({ contentType: "text/html", body:
       '<meta name="viewport" content="width=device-width"><script src="https://api.test/widget.js" data-widget-id="w_pub_abc"></script>' });
     if (path === "/widget.js") return route.fulfill({ path: "src/Cortex.Api/wwwroot/widget.js", contentType: "application/javascript" });
+    if (path === "/trail.svg") return route.fulfill({ contentType: "image/svg+xml", body:
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#eee0bc"/><circle cx="53" cy="27" r="12" fill="#ec7241"/><path d="M0 56L22 22 80 80H0" fill="#3f6561"/><path d="M0 80L80 36V80" fill="#172e2c"/></svg>' });
+    if (path === "/missing.jpg") return route.fulfill({ status: 404, body: "" });
     const body = req.postData() ? req.postDataJSON() : {};
     if (path.endsWith("/session")) {
       if (sessions) assert.equal(body.visitorToken, "A".repeat(64));
@@ -44,10 +54,12 @@ async function scenario(browser, mobile) {
       if (body.question === "Delayed") await new Promise(resolve => { release = resolve; });
       const id = body.conversationId || randomUUID();
       const chat = chats.get(id) || { id, title: body.question, updatedAt: new Date(), items: [] };
-      const answer = "Reply " + body.question;
-      chat.items.push({ role: "user", content: body.question }, { role: "assistant", content: answer });
+      const offers = body.question === "Running gear" ? recommendations : undefined;
+      const answer = offers ? "1. Trail running essentials — 95 USD\nhttps://shop.test/trail" :
+        body.question === "Older" ? "1. Trail boots — 120 USD\nhttps://shop.test/boots" : "Reply " + body.question;
+      chat.items.push({ role: "user", content: body.question }, { role: "assistant", content: answer, recommendations: offers });
       chats.set(id, chat);
-      return send({ answer, conversationId: id });
+      return send({ answer, conversationId: id, recommendations: offers });
     }
     assert.equal(req.headers().authorization, "Bearer " + sessions);
     if (path.endsWith("/conversations")) return send({ items: [...chats.values()] });
@@ -65,6 +77,8 @@ async function scenario(browser, mobile) {
   const reply = text => page.getByText("Reply " + text, { exact: true }).waitFor();
   await page.goto("https://shop.test/");
   await click("Open chat");
+  await page.locator(".starters button").first().click();
+  assert.equal(await page.locator("textarea").inputValue(), "I’m looking for ");
   await ask("Returns");
   await reply("Returns");
   await page.reload();
@@ -87,14 +101,44 @@ async function scenario(browser, mobile) {
   await ask("Delayed");
   await page.locator(".typing").waitFor();
   await click("New chat");
+  await page.locator("textarea").fill("Next");
+  assert.ok(await page.getByRole("button", { name: "Send", exact: true }).isDisabled());
+  const completed = page.waitForResponse(r => r.url().endsWith("/messages"));
   release();
-  await page.waitForResponse(r => r.url().endsWith("/messages"));
+  await completed;
   await click("Conversation history");
   await click("Delete Shipping");
+  await page.getByRole("button", { name: "Delete Shipping" }).waitFor({ state: "detached" });
   await page.locator(".entry").waitFor();
   assert.equal(chats.size, 1);
   await click("Back to chat");
-  assert.equal(await page.locator(".log").textContent(), "Welcome");
+  assert.equal(await page.locator(".welcome p").textContent(), "Welcome");
+  await ask("Running gear");
+  const picks = page.locator(".picks");
+  await picks.waitFor();
+  assert.equal(await picks.locator(".product").count(), 3);
+  assert.equal(await picks.locator("a").count(), 2);
+  assert.equal(await picks.locator("a").first().getAttribute("href"), "https://shop.test/trail");
+  assert.equal(await picks.locator("a").first().getAttribute("rel"), "noopener noreferrer");
+  assert.doesNotMatch(await picks.textContent(), /https?:|javascript:/);
+  assert.match(await picks.locator(".price").last().textContent(), /0/);
+  assert.match(await picks.textContent(), /availability may have changed/);
+  await picks.locator('img[src$="missing.jpg"]').waitFor({ state: "detached" });
+  assert.equal(await picks.locator("img").count(), 1);
+  await picks.locator("summary").click();
+  await page.getByText("Built for uneven terrain.").waitFor();
+  assert.ok(await page.locator(".log").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.reload();
+  await click("Open chat");
+  await picks.waitFor();
+  assert.equal(await picks.locator(".product").count(), 3);
+  await ask("Older");
+  const older = page.getByRole("link", { name: /Trail boots/ });
+  await older.waitFor();
+  assert.match(await older.locator(".price").textContent(), /120/);
+  await ask("1. Ignore\nhttps://shop.test/unsafe");
+  await reply("1. Ignore\nhttps://shop.test/unsafe");
+  assert.equal(await page.locator(".log a").count(), 3);
   assert.deepEqual(errors, []);
   await page.close();
   console.log(mobile ? "Mobile passed" : "Desktop passed");

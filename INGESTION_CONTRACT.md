@@ -159,6 +159,24 @@ The database needs the `pgvector` extension available. The API's migration runs 
 
 ## Local development
 
+The API, worker and policy search service must use the **same PostgreSQL database**. Each database needs its own pair of queues. A local API sharing AWS queues with a hosted worker can successfully upload a file to S3 and then fail because the worker cannot see the local document row. A results consumer connected to the wrong database can also acknowledge and discard another environment's results.
+
+### Host API and PostgreSQL with Docker Desktop and AWS S3
+
+Use `docker/compose.ingestion.yml` to run just the document service and ElasticMQ on loopback. This assumes the API runs on the host, the AI image is built locally (`cortex-ai-infra-rag-service:latest` by default), and the AI project's `.env` has matching S3 settings and valid Voyage and Groq keys. The compose file overrides the worker's database and both queues. Leave the main compose stack's ElasticMQ stopped to avoid a port conflict.
+
+From the backend root, set `CORTEX_LOCAL_DB` in the shell to the API's local connection string with `host.docker.internal` in place of `localhost`. Use the same port, database name and credentials. For local PostgreSQL without TLS, include `SSL Mode=Disable`. Keep the connection string out of source control.
+
+```sh
+docker compose --env-file ../Cortex-AI-infra/.env -f docker/compose.ingestion.yml up -d
+```
+
+Use the local SQS user secrets in the [API setup](README.md) and set `Widget:PolicyBaseUrl` to `http://127.0.0.1:8000`. Restart the API after changing settings. This optional address controls document answers at `/policy/stream` and defaults to `Widget:AiBaseUrl`. Catalog and website requests continue to use `Widget:AiBaseUrl`.
+
+Both containers restart with Docker unless manually stopped. After rotating model keys, rerun the compose command to recreate the document service. Verify that each upload reaches `Ready` and its chunk count matches the rows in the API database.
+
+### Standalone queue testing
+
 `docker compose up postgres elasticmq` starts PostgreSQL with pgvector on `localhost:5433` and ElasticMQ, a local SQS, on `localhost:9324` (UI at `http://localhost:9325`). ElasticMQ accepts any access key.
 
 | Queue | Local URL |

@@ -10,7 +10,12 @@ internal sealed class WidgetAnswerProvider(HttpClient client) : IWidgetAnswerPro
 {
     public async Task<string> AnswerAsync(Guid organizationId, string question, CancellationToken ct, IReadOnlyList<ChatTurn>? history = null)
     {
-        using var response = await client.PostAsJsonAsync("policy/stream", new { organizationId, question, history = history ?? [] }, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "policy/stream")
+        {
+            Content = JsonContent.Create(new { organizationId, question, history = history ?? [] })
+        };
+        request.Headers.Add("X-Tenant-Id", organizationId.ToString());
+        using var response = await client.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
         var answer = new StringBuilder();

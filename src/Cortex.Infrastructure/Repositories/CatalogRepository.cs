@@ -4,6 +4,7 @@ using Cortex.Application.Catalog.Contracts;
 using Cortex.Application.Interfaces;
 using Cortex.Domain.Entities;
 using Cortex.Domain.Enums;
+using Cortex.Infrastructure.Catalog;
 using Cortex.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -16,6 +17,11 @@ public sealed partial class CatalogRepository(CortexDbContext db, TimeProvider c
 
     public Task<CatalogIntegration?> FindAsync(Guid organizationId, CancellationToken ct) =>
         db.CatalogIntegrations.AsNoTracking().SingleOrDefaultAsync(i => i.OrganizationId == organizationId, ct);
+
+    public Task<Guid?> ReadyIndexAsync(CatalogIntegration integration, CancellationToken ct) =>
+        db.Set<RecommendationIndex>().Where(x => x.IntegrationId == integration.Id &&
+            x.OrganizationId == integration.OrganizationId && x.ConfigurationVersion == integration.Version &&
+            x.Ready && !x.Retired).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
 
     public Task<bool> IsCurrentAsync(CatalogIntegration integration, CancellationToken ct) =>
         db.CatalogIntegrations.AnyAsync(i => i.Id == integration.Id && i.Version == integration.Version && i.IsEnabled &&
@@ -175,6 +181,19 @@ public sealed partial class CatalogRepository(CortexDbContext db, TimeProvider c
                 .ExecuteUpdateAsync(set => set.SetProperty(p => p.IsActive, false).SetProperty(p => p.UpdatedAt, now), ct);
             await db.CatalogProductVariants.Where(v => v.IsActive && products.Any(p => p.Id == v.ProductId && !p.IsActive))
                 .ExecuteUpdateAsync(set => set.SetProperty(v => v.IsActive, false), ct);
+            // Include changes from a preceding partial sync, even if this run made no further edits.
+            var indexes = db.Set<RecommendationIndex>().Where(x => x.IntegrationId == integration.Id && !x.Retired);
+            if (run.Trigger == CatalogSyncTrigger.Manual || imported + updated + run.Deactivated > 0 ||
+                !await indexes.AnyAsync(x => x.ConfigurationVersion == integration.Version, ct) ||
+                await products.AnyAsync(p => p.UpdatedAt > integration.LastSuccessfulSyncAt, ct))
+            {
+                await indexes.Where(x => !x.Ready).ExecuteUpdateAsync(set => set.SetProperty(x => x.Retired, true), ct);
+                db.Add(new RecommendationIndex
+                {
+                    IntegrationId = integration.Id, OrganizationId = integration.OrganizationId,
+                    ConfigurationVersion = integration.Version, RetryAt = now
+                });
+            }
             integration.LastSuccessfulSyncAt = now;
         }
         run.Rejected = import.Rejected;

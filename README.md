@@ -76,6 +76,8 @@ The backend supports accounts, organizations, billing, document uploads, ingesti
 | Widget appearance and allowed website origins | ✅ Done |
 | Assistant tone and behavior customization | 🚧 Planned |
 | [Product API and JSON feed integration](CATALOG_INTEGRATION.md) | Sync, local search and live price and inventory checks |
+| [Product recommendations](CATALOG_INTEGRATION.md#product-recommendations) | Background indexing, widget chat and an authenticated preview |
+| [Website recommendations](CATALOG_INTEGRATION.md#website-recommendations) | URL ingestion, job management, refresh and widget recommendations |
 | Cart and checkout | 🚧 Planned |
 | Per-organization subscriptions and Stripe billing | ✅ Backend implemented |
 

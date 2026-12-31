@@ -264,6 +264,8 @@ Example response
 }
 ```
 
+For product matches, the response and the corresponding assistant line in history also include a `recommendations` array. Each entry has `name`, optional `price`, `currency`, `url`, `imageUrl` and `explanation`, and a `stale` flag. Display the entries in order. Keep the price and availability warning visible when `stale` is true. The text in `answer` (or `content` in history) remains available for text clients and AI context. Retries and history show the original offers, so check the merchant page for current terms. If the host limits images with Content Security Policy, allow the merchant's image domains in `img-src` to show thumbnails.
+
 The browser stores the opaque visitor credential and active conversation ID per website origin and widget endpoint. Anyone using the same browser profile on that site or scripts running on that origin can access that visitor's history. Treat tokens as secrets. Never log credentials or put them in URLs. Clearing storage or rotating the widget ID loses access. Blocked storage limits continuity to the open page. History is held in PostgreSQL. Chats expire 30 days after the last successful exchange. Background cleanup runs on startup and every 12 hours. Reading history does not reset expiry.
 
 ### AI service handoff

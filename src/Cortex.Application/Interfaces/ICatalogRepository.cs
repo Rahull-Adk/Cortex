@@ -15,6 +15,7 @@ public interface ICatalogRepository
     Task<bool> SaveAsync(CatalogIntegration integration, Guid? expectedVersion, CancellationToken ct);
     Task<bool> DeleteAsync(Guid organizationId, CancellationToken ct);
     Task<bool> IsCurrentAsync(CatalogIntegration integration, CancellationToken ct);
+    Task<Guid?> ReadyIndexAsync(CatalogIntegration integration, CancellationToken ct);
 
     Task<CatalogSyncRun?> QueueAsync(CatalogIntegration integration, CancellationToken ct);
     Task<CatalogPage<CatalogSyncRunDto>> HistoryAsync(Guid integrationId, int page, int pageSize, CancellationToken ct);

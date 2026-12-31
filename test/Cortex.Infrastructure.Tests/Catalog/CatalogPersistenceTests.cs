@@ -18,10 +18,13 @@ using static Cortex.Infrastructure.Tests.Catalog.Merchants;
 
 namespace Cortex.Infrastructure.Tests.Catalog;
 
-public sealed class CatalogPersistenceTests : IAsyncLifetime
+public sealed partial class CatalogPersistenceTests : IAsyncLifetime
 {
     private readonly TestPostgres _postgres = new();
     private readonly MerchantHandler _merchant = new();
+    private readonly AiHandler _ai = new();
+    private RecommendationIndexer Indexer => _scope.ServiceProvider.GetRequiredService<RecommendationIndexer>();
+    private CatalogRecommendationService Recommendations => _scope.ServiceProvider.GetRequiredService<CatalogRecommendationService>();
     private readonly TestClock _clock = new();
     private readonly User _owner = User.Create("Owner", "owner@example.test");
     private readonly User _admin = User.Create("Admin", "admin@example.test");
@@ -53,6 +56,8 @@ public sealed class CatalogPersistenceTests : IAsyncLifetime
         services.AddSingleton<ICatalogCredentialProtector>(
             new CatalogCredentialProtector(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()));
         services.AddHttpClient(nameof(IMerchantCatalogClient)).ConfigurePrimaryHttpMessageHandler(() => _merchant);
+        services.AddHttpClient(nameof(RecommendationClient)).ConfigurePrimaryHttpMessageHandler(() => _ai);
+        services.AddHttpClient(nameof(Application.Websites.IWebsiteClient)).ConfigurePrimaryHttpMessageHandler(() => _websites);
         _provider = services.BuildServiceProvider(validateScopes: true);
         _scope = _provider.CreateAsyncScope();
         await Db.Database.MigrateAsync();
@@ -437,6 +442,199 @@ public sealed class CatalogPersistenceTests : IAsyncLifetime
         Assert.Equal(2, peak);
         Assert.Equal(ids, result.Value.Select(item => item.ProductId));
         Assert.Equal(["live", "live", "live", "stale", "live"], result.Value.Select(item => item.Freshness));
+    }
+
+    [Fact]
+    public async Task LargeCatalogUsesOneScopeAcrossBatchesAndPreviewUsesTheStoredOffer()
+    {
+        var integration = await Connect(Feed);
+        var claim = (await Repository.ClaimAsync(default))!;
+        var products = Enumerable.Range(1, 501).Select(i => new CatalogProduct
+        {
+            Name = $"Item {i}", ExternalId = i.ToString(), ProductUrl = $"https://shop.example/{i}",
+            Price = i, Currency = "EUR", Description = new string('A', 3200)
+        }).ToArray();
+        Assert.True(await Repository.PublishAsync(claim, new(CatalogSyncStatus.Completed, products), default));
+        Assert.False((await Sync.StatusAsync(_owner.Id, _organization)).Value.RecommendationsReady);
+        Assert.True(await Indexer.RunNextAsync(default));
+        Assert.True((await Sync.StatusAsync(_owner.Id, _organization)).Value.RecommendationsReady);
+        Assert.Single(_ai.Ingests.Select(x => x.GetProperty("website_id").GetGuid()).Distinct());
+        Assert.All(_ai.Ingests, batch =>
+        {
+            Assert.False(batch.GetProperty("prune_missing").GetBoolean());
+            Assert.InRange(batch.GetProperty("data").GetArrayLength(), 1, 500);
+            Assert.Equal(3000, batch.GetProperty("data")[0].GetProperty("description").GetString()!.Length);
+        });
+        var ids = _ai.Ingests.SelectMany(x => x.GetProperty("data").EnumerateArray())
+            .Select(x => x.GetProperty("id").GetGuid());
+        Assert.Equal(501, ids.Distinct().Count());
+
+        var start = await ActivateSubscriptionAsync();
+        _ai.Results = [products[4].Id, products[2].Id];
+        var preview = await Recommendations.PreviewAsync(_owner.Id, integration.OrganizationId, new("Items", 2), default);
+        Assert.Equal([5m, 3m], preview.Value.Items.Select(x => x.Price));
+        Assert.All(preview.Value.Items, item => Assert.Equal("synced", item.Freshness));
+        _ai.WrongSite = true;
+        Assert.True((await Recommendations.PreviewAsync(_owner.Id, _organization, new("Items"), default)).IsFailure);
+        var usage = _scope.ServiceProvider.GetRequiredService<IUsageRepository>();
+        Assert.Equal(1, await usage.GetAiAnswersUsedAsync(_organization, start));
+    }
+
+    [Fact]
+    public async Task ChangingOnlyCatalogTypeReindexesTheSameProductsAsCourses()
+    {
+        await Connect(A);
+        await Run();
+        Assert.True(await Indexer.RunNextAsync(default));
+        var original = Assert.Single(_ai.Ingests).GetProperty("data");
+        Assert.All(original.EnumerateArray(), x => Assert.Equal("product", x.GetProperty("entity_type").GetString()));
+
+        var request = A with { Mapping = A.Mapping with { EntityType = CatalogEntityType.Course } };
+        Assert.True((await Integrations.SaveAsync(_owner.Id, _organization, request, false)).IsSuccess);
+        Assert.Equal(CatalogEntityType.Course, (await Integrations.GetAsync(_owner.Id, _organization)).Value.Mapping.EntityType);
+        Assert.Equal(2, (await Run()).Updated);
+        // The worker also cleans up the retired index after a configuration change.
+        Assert.True(await Indexer.RunNextAsync(default));
+        Assert.True(await Indexer.RunNextAsync(default));
+        var replacement = Assert.Single(_ai.Ingests.Skip(1), x => !x.GetProperty("prune_missing").GetBoolean());
+        var data = replacement.GetProperty("data");
+        Assert.Equal(original.EnumerateArray().Select(x => x.GetProperty("id").GetGuid()),
+            data.EnumerateArray().Select(x => x.GetProperty("id").GetGuid()));
+        Assert.All(data.EnumerateArray(), x =>
+        {
+            Assert.Equal("course", x.GetProperty("entity_type").GetString());
+            Assert.False(x.GetProperty("attributes").TryGetProperty("entity_type", out _));
+        });
+    }
+
+    [Fact]
+    public async Task WidgetRecommendationsAreScopedRankedAndVerifiedAgainstTheMerchant()
+    {
+        await Connect(A);
+        await Run();
+        var shoes = await Shoes();
+        Assert.True(await Indexer.RunNextAsync(default));
+        Assert.False(await Indexer.RunNextAsync(default));
+        var ingest = Assert.Single(_ai.Ingests);
+        Assert.Equal(_organization, _ai.Tenant);
+        Assert.DoesNotContain(Secret, ingest.ToString());
+        Assert.DoesNotContain("authentication", ingest.ToString());
+        var data = ingest.GetProperty("data").EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == shoes.Id);
+        Assert.Equal("red", data.GetProperty("attributes").GetProperty("color").GetString());
+        Assert.Equal(120, data.GetProperty("price").GetDecimal());
+        Assert.False(ingest.GetProperty("prune_missing").GetBoolean());
+        var site = ingest.GetProperty("website_id").GetGuid();
+        Assert.Equal(ErrorType.Forbidden,
+            (await Recommendations.PreviewAsync(_member.Id, _organization, new("Shoes"), default)).Error!.Type);
+        _websites.Empty = true;
+        Assert.Null(await Recommendations.TryAnswerAsync(_other, "Shoes?", [], default));
+        _ai.Intent = "policy";
+        Assert.Null(await Recommendations.TryAnswerAsync(_organization, "Returns?", [], default));
+        _ai.Intent = "recommendation";
+        _ai.Results = [Guid.NewGuid(), shoes.Id!.Value, shoes.Id.Value];
+        _merchant.Respond = _ => Json(ADetail(AProduct.Replace("120", "95")));
+        var answer = await Recommendations.TryAnswerAsync(_organization, "Shoes?", [new("user", "Road")], default);
+        Assert.Equal(_organization, _ai.Tenant);
+        Assert.Equal(site, _ai.Query.GetProperty("website_id").GetGuid());
+        Assert.Equal(3, _ai.Query.GetProperty("top_k").GetInt32());
+        Assert.Equal("Road", _ai.Context.GetProperty("history")[0].GetProperty("content").GetString());
+        Assert.Equal("1. Running Shoes — 95 USD\nhttps://shop.example/shoes", answer!.Value.Text);
+        var offer = Assert.Single(answer.Value.Recommendations!);
+        Assert.Equal(95m, offer.Price);
+        Assert.Equal("https://shop.example/shoes", offer.Url);
+        _merchant.Respond = _ => Json(ADetail(AProduct.Replace("\"stock\":8", "\"stock\":0")));
+        var soldOut = await Recommendations.TryAnswerAsync(_organization, "Shoes?", [], default);
+        Assert.DoesNotContain("Running Shoes", soldOut!.Value.Text);
+        Assert.Null(soldOut.Value.Recommendations);
+        _ai.WrongSite = true;
+        var invalid = await Recommendations.TryAnswerAsync(_organization, "Shoes?", [], default);
+        Assert.Equal(CatalogRecommendationService.Unavailable, invalid!.Error);
+    }
+
+    [Fact]
+    public async Task FailedReplacementRetriesBeforePruningAndDisconnectCleansUp()
+    {
+        await Connect(A);
+        await Run();
+        var integration = (await Repository.FindAsync(_organization, default))!;
+        Assert.True(await Indexer.RunNextAsync(default));
+        var original = await Repository.ReadyIndexAsync(integration, default);
+        Assert.NotNull(original);
+        _merchant.Respond = _ => Json(APage(ASecond));
+        Assert.Equal(CatalogSyncStatus.Completed, (await Run(true)).Status);
+        _ai.Fail = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => Indexer.RunNextAsync(default));
+        Assert.Equal(original, await Repository.ReadyIndexAsync(integration, default));
+        Assert.False(await Indexer.RunNextAsync(default));
+        _clock.Advance(4);
+        _ai.Fail = false;
+        Assert.True(await Indexer.RunNextAsync(default));
+        var replacement = await Repository.ReadyIndexAsync(integration, default);
+        Assert.NotEqual(original, replacement);
+        Assert.True(await Indexer.RunNextAsync(default));
+        Assert.Equal(original, _ai.Ingests.Last().GetProperty("website_id").GetGuid());
+        Assert.True(_ai.Ingests.Last().GetProperty("prune_missing").GetBoolean());
+        Assert.Equal(0, _ai.Ingests.Last().GetProperty("data").GetArrayLength());
+        Assert.True((await Integrations.DeleteAsync(_owner.Id, _organization)).IsSuccess);
+        Assert.True(await Indexer.RunNextAsync(default));
+        Assert.Equal(replacement, _ai.Ingests.Last().GetProperty("website_id").GetGuid());
+        Assert.True(_ai.Ingests.Last().GetProperty("prune_missing").GetBoolean());
+        Assert.False(await Indexer.RunNextAsync(default));
+    }
+
+    private async Task<DateTime> ActivateSubscriptionAsync()
+    {
+        var plan = await Db.Plans.SingleAsync(x => x.Code == "starter");
+        var subscription = OrganizationSubscription.Create(_organization, plan);
+        var start = DateTime.UtcNow.Date;
+        subscription.ApplyProviderState(plan, SubscriptionStatus.Active, "customer", "sub", start, start.AddMonths(1), false, null);
+        Db.Add(subscription);
+        await Db.SaveChangesAsync();
+        return start;
+    }
+
+    private sealed class AiHandler : HttpMessageHandler
+    {
+        public Guid Tenant;
+        public bool WrongSite;
+        public bool Fail;
+        public string Intent = "recommendation";
+        public List<JsonElement> Ingests { get; } = [];
+        public Guid[] Results = [];
+        public JsonElement Context;
+        public JsonElement Query;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Tenant = Guid.Parse(Assert.Single(request.Headers.GetValues("X-Tenant-Id")));
+            var body = JsonSerializer.Deserialize<JsonElement>(await request.Content!.ReadAsStringAsync(ct));
+            var route = request.RequestUri!.AbsolutePath;
+            if (route == "/api/v1/intent/classify")
+            {
+                Assert.Equal(Tenant, body.GetProperty("tenant_id").GetGuid());
+                Context = body.GetProperty("context");
+                return Json(JsonSerializer.Serialize(new { canonical_intent = Intent }));
+            }
+            var site = body.GetProperty("website_id").GetGuid();
+            if (route == "/api/v1/recommendations/ingest")
+            {
+                Ingests.Add(body);
+                if (Fail) return Json("{}", HttpStatusCode.ServiceUnavailable);
+                return Json(JsonSerializer.Serialize(new { website_id = site, entities_received = body.GetProperty("data").GetArrayLength() }));
+            }
+            Assert.Equal("/api/v1/recommendations/query", route);
+            Query = body;
+            return Json(JsonSerializer.Serialize(new
+            {
+                website_id = site,
+                recommendations = Results.Select(id => new
+                {
+                    website_id = WrongSite ? Guid.NewGuid() : site, entity_id = $"{site}:product:{id}",
+                    name = "Untrusted", source_url = "https://not-the-store.example"
+                })
+            }));
+        }
     }
 
     private sealed class TestClock : TimeProvider

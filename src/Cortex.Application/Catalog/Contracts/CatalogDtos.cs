@@ -27,7 +27,7 @@ public sealed record CatalogSyncRunDto(Guid Id, CatalogSyncTrigger Trigger, Cata
 }
 
 public sealed record CatalogSyncState(bool IsEnabled, DateTime? LastSuccessfulSyncAt, DateTime? NextSyncAt,
-    CatalogSyncRunDto? Latest);
+    CatalogSyncRunDto? Latest, bool RecommendationsReady);
 
 public sealed record CatalogPage<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total);
 

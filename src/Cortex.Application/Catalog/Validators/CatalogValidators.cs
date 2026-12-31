@@ -84,6 +84,7 @@ public sealed class CatalogIntegrationValidator : AbstractValidator<CatalogInteg
             .WithMessage("Use a relative path with one {id} placeholder.");
         RuleFor(x => x.SyncIntervalMinutes).InclusiveBetween(options.MinimumSyncIntervalMinutes, 10080);
         RuleFor(x => x.Mapping).NotNull();
+        RuleFor(x => x.Mapping.EntityType).IsInEnum().When(x => x.Mapping != null);
         RuleFor(x => x).Custom((request, context) =>
         {
             if (request.Mapping is not { } map) return;
